@@ -66,24 +66,27 @@ The hockey is the same on every pond. The place, the light, the weather and what
 
 Use a keyboard, a mouse or any gamepad. Menus work with all three. These are the basics:
 
-| Action | Gamepad (EA NHL Skill Stick) | Keyboard |
+| Action | Gamepad (Skill Stick) | Keyboard |
 |---|---|---|
 | Skate and aim | Left stick or D-pad | WASD or arrows |
 | Hustle / burst | L3 (hold or pump) | Shift |
 | Vision / backskate / mohawk | LT | Q |
 | Stickhandle / curl wrist shot | Right stick L/R, roll up | J / L, then I |
-| Slap shot | Pull right stick down, flick up (or hold X) | Hold Space, then release |
+| Slap shot | Hold right stick down, pull farther for power, flick up (or hold and release X) | Hold Space, then release |
 | Pass (or switch without puck) | RT (LB cancels pass) | E |
 | Saucer pass / poke check | RB (hold + RS for Defensive Skill Stick) | T / Space |
-| Body check without puck | Flick right stick (or B) | C |
-| Protect puck / stick lift | A (or X on defense) | G / Z + Space |
+| Shoulder check / shove | Right stick down then up / flick up | C to check |
+| Protect puck | Hold L3 and move the right stick sideways | G |
+| Reverse hit / stick lift | A with / without the puck | Z + Space to lift |
 | Shot block / deke modifier | LB (hold on D to block; on O + RS to deke) | G / Z |
 | Flip / dump puck | Y (or RB + RS up) | F |
 | Fake slap shot | R3 | Z + Space |
 | Pause | Start | Esc or P |
 | Help | | H |
 
-Choose **Settings → Camera → Always Up** to attack toward the top of the screen on either team. Shared screens follow Player 1. Broadcast keeps Home attacking right and End Ice keeps Home attacking up. Aim low at the red strips above the two openings in each wooden box. The white ring marks your skater and turns mint when you have the puck.
+Open **Settings → Controls**, set **Showing** to **Gamepad**, and pick **Skill Stick**, **Classic**, **Hybrid**, **Bumper** or **Southpaw**. Select a row and press a new button to swap assignments. Your edits are saved as **Custom**. The **Sticks** row swaps skating and shooting. Menu controls stay the same.
+
+Choose **Settings → Game → Camera → Always Up** to attack toward the top of the screen on either team. Shared screens follow Player 1. Broadcast keeps Home attacking right and End Ice keeps Home attacking up. Aim low at the red strips above the two openings in each wooden box. The white ring marks your skater and turns mint when you have the puck.
 
 Everything else is in the game under **Practice**, **Field Guide**, and in [the manual](docs/MANUAL.md): saucer and bank passes, give-and-gos, one-timers, slap shots, dekes, the six skater roles, the Skill Stick gamepad layout, two players on one keyboard, and the Arcade specials.
 

@@ -383,7 +383,7 @@ func run() -> void:
 	await frames(2)
 	check(menu.tab_index == 3 and menu.rows.size() == Controls.KEYS.size() + 3 and menu.rows[0] == "SHOWING|KEYBOARD"
 		and menu.rows[7] == "SHOOT  •  POKE|SPACE|key" and menu.rows[10] == "FLIP  •  TUCK|F|key"
-		and menu.rows[menu.rows.size() - 2] == "RESET TO DEFAULTS", "the Controls tab lists every key that can be moved")
+		and menu.rows[menu.rows.size() - 2] == "RESET KEYBOARD", "the Controls tab lists every key that can be moved")
 	check(menu._hit_rows[7].size.x > 0.0 and menu._hit_rows[20].size.x == 0.0, "a list longer than the panel shows a window of it")
 	for i in 20:
 		await tap(KEY_DOWN)
@@ -429,9 +429,17 @@ func run() -> void:
 	for i in 7:
 		await tap(KEY_UP)
 	await tap(KEY_RIGHT)
-	check(menu.rows[0] == "SHOWING|GAMEPAD" and menu.rows.size() == Controls.BUTTONS.size() + 3 and menu.rows[3] == "SHOOT  •  STICK LIFT|X|key"
-		and menu.rows[6] == "SAUCER  •  POKE|RB|key", "the gamepad list names what each button does in the layout in use")
-	for i in 3:
+	check(menu.rows[0] == "SHOWING|GAMEPAD" and menu.rows.size() == Controls.BUTTONS.size() + 5 and menu.rows[5] == "SHOOT  •  STICK LIFT|X|key"
+		and menu.rows[8] == "SAUCER  •  POKE|RB|key", "the gamepad list names what each button does in the layout in use")
+	check(menu.rows[1] == "PRESET|SKILL STICK" and menu.rows[2].begins_with("STICKS|LS SKATE"), "preset and stick selectors appear above bindings")
+	await tap(KEY_DOWN)
+	for layout in [Controls.Layout.CLASSIC, Controls.Layout.HYBRID, Controls.Layout.BUMPER, Controls.Layout.SOUTHPAW, Controls.Layout.SKILL]:
+		await tap(KEY_RIGHT)
+		check(keys.layout == layout and menu.rows[1] == "PRESET|" + Controls.LAYOUT_NAMES[layout], "cycle to " + Controls.LAYOUT_NAMES[layout])
+		if layout == Controls.Layout.SOUTHPAW:
+			check(keys.button("rt") == "lt" and keys.hands() == "LS" and "Hold LS down" in FieldGuide.pages(true, keys)[3][2]
+				and InputMap.action_get_events("move_left").any(func(e: InputEvent) -> bool: return e is InputEventJoypadMotion and e.axis == JOY_AXIS_RIGHT_X), "southpaw swaps stick axes, shoulders and guide")
+	for i in 4:
 		await tap(KEY_DOWN)
 	await tap(KEY_ENTER)
 	await tap(KEY_G)
@@ -441,7 +449,7 @@ func run() -> void:
 	check(keys.button("x") == "x" and "trade places" in menu.scout, "and so is a button that cannot be moved")
 	await tap(KEY_ENTER)
 	await hit(0, JOY_BUTTON_RIGHT_SHOULDER)
-	check(keys.button("x") == "rb" and keys.button("rb") == "x" and menu.rows[3] == "SHOOT  •  STICK LIFT|RB|key" and menu.rows[6] == "SAUCER  •  POKE|X|key",
+	check(keys.button("x") == "rb" and keys.button("rb") == "x" and menu.rows[5] == "SHOOT  •  STICK LIFT|RB|key" and menu.rows[8] == "SAUCER  •  POKE|X|key",
 		"pressing another button trades the two")
 	var on_pad := func(action: String, index: int) -> bool:
 		return InputMap.action_get_events(action).any(func(e: InputEvent) -> bool: return e is InputEventJoypadButton and e.button_index == index)
@@ -457,7 +465,7 @@ func run() -> void:
 	await frames(3)
 	axis(0, JOY_AXIS_TRIGGER_LEFT, 0.0)
 	await frames(3)
-	check(menu.index == 7 and keys.button("lt") == "lt" and menu.listening < 0, "a trigger pulled for its own job changes nothing")
+	check(menu.index == 9 and keys.button("lt") == "lt" and menu.listening < 0, "a trigger pulled for its own job changes nothing")
 	await tap(KEY_UP)
 	await tap(KEY_UP)
 	await tap(KEY_ENTER)
@@ -465,7 +473,7 @@ func run() -> void:
 	await frames(3)
 	axis(0, JOY_AXIS_TRIGGER_LEFT, 0.0)
 	await frames(3)
-	check(menu.index == 5 and keys.button("lb") == "lt" and keys.button("lt") == "lb"
+	check(menu.index == 7 and keys.button("lb") == "lt" and keys.button("lt") == "lb"
 		and InputMap.action_get_events("modifier").any(func(e: InputEvent) -> bool: return e is InputEventJoypadMotion and e.axis == JOY_AXIS_TRIGGER_LEFT)
 		and on_pad.call("brake", JOY_BUTTON_LEFT_SHOULDER), "a trigger and a bumper can trade places too")
 	var pad_saved := Locker.new()
@@ -491,18 +499,34 @@ func run() -> void:
 	wasd.unbind_input()
 	check("PASS|A   /   E" in "\n".join(FieldGuide.pages(false, keys)[2]) and "tap RB / Up" in "\n".join(FieldGuide.pages(true, keys)[3])
 		and "MODIFIER|Hold LT" in "\n".join(FieldGuide.pages(true, keys)[1]), "the Field Guide follows the buttons as well")
+	var legacy_pad := Controls.new()
+	legacy_pad.from_dict({"pad_a": "x", "pad_x": "a"}, false)
+	check(legacy_pad.layout == Controls.Layout.CUSTOM and not legacy_pad.skill_stick() and legacy_pad.button("a") == "x", "legacy Classic button swaps migrate to Custom")
 	# A save that has two controls on one key, or two jobs on one button, starts over.
 	var tangled := Controls.new()
 	tangled.from_dict({"key_shoot": KEY_E, "pad_x": "rb"})
 	check(not tangled.changed(), "a save with a key or a button doing two jobs is put back to the standard set")
-	for i in 20:
-		await tap(KEY_DOWN)
-	check(menu.rows[menu.index] == "BACK", "down wraps to the end of the list")
-	await tap(KEY_UP)
+	check(keys.layout == Controls.Layout.CUSTOM, "editing a binding activates Custom")
+	game._adjust(2, 1)
+	game._adjust(1, 1)
+	check(keys.layout == Controls.Layout.SKILL and not keys.swapped() and keys.button("x") == "x", "stock presets stay pristine")
+	var remembered := Locker.new()
+	remembered.path = SAVE
+	check(remembered.load_file() and remembered.controls.has_custom, "custom survives a save with a preset active")
+	remembered.controls.cycle(-1)
+	check(remembered.controls.swapped() and remembered.controls.button("x") == "rb" and remembered.controls.button("l3") == "r3", "custom buttons and axes restored together")
+	game._adjust(1, -1)
+	game._settings_menu(menu.rows.size() - 2)
 	await tap(KEY_ENTER)
-	check(not keys.changed() and menu.rows[3] == "SHOOT  •  STICK LIFT|X|key" and on_pad.call("shoot", JOY_BUTTON_X)
-		and InputMap.action_get_events("move_up").size() == 4 and "back where the game" in menu.scout,
-		"Reset to Defaults puts every key and button back")
+	check(not keys.has_custom and keys.layout == Controls.Layout.SKILL and keys.key("shoot") == KEY_UP
+		and menu.rows[5] == "SHOOT  •  STICK LIFT|X|key" and on_pad.call("shoot", JOY_BUTTON_X), "reset gamepad leaves keyboard edits alone")
+	game._controls_note = ""
+	check("shoots/hits" in keys.layout_hint() and "preset default: X" in game._control_tip(5),
+		"gamepad preset hint and binding tips describe Skill Stick and show preset defaults")
+	game._adjust(0, 1)
+	game._settings_menu(menu.rows.size() - 2)
+	await tap(KEY_ENTER)
+	check(not keys.changed() and InputMap.action_get_events("move_up").size() == 4, "keyboard reset restores spares")
 	var back_home := Locker.new()
 	back_home.path = SAVE
 	check(back_home.load_file() and not back_home.controls.changed(), "and that is saved too")

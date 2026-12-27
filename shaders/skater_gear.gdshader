@@ -14,6 +14,8 @@ uniform float roughness_val = 0.52;
 uniform float metallic_val = 0.0;
 uniform float clearcoat_val = 0.0;
 uniform float scuff_amount = 0.25;
+instance uniform float stick_flex = 0.0;
+instance uniform float stick_kick = 0.78;
 
 varying vec3 obj_p;
 varying vec3 obj_n;
@@ -40,6 +42,15 @@ float vnoise(vec3 x) {
 void vertex() {
 	obj_p = VERTEX;
 	obj_n = NORMAL;
+	if (abs(stick_flex) > 0.0001) {
+		float kick = max(stick_kick, 0.1);
+		float t = clamp((kick - VERTEX.y) / kick, 0.0, 1.35);
+		float bend = t * t * stick_flex;
+		VERTEX.x += bend;
+		VERTEX.y += 0.32 * bend * abs(bend);
+		float slope = -2.0 * t * stick_flex / kick;
+		NORMAL = normalize(NORMAL + vec3(0.0, slope * NORMAL.x, 0.0));
+	}
 }
 
 void fragment() {

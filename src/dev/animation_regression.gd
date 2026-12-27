@@ -609,6 +609,8 @@ func run() -> void:
 		shot_twists[label] = peak_twist
 	check(shot_grips_ok, "snap, wrist, slap, backhand and flip shots preserve stick grip and healthy limbs")
 	check(shot_heights["SLAP"] > shot_heights["SNAP"] + 0.08, "slapshot follows through higher than a quick snap shot")
+	check(shot_heights["WRIST"] > 0.55 and shot_heights["BACKHAND"] > 0.50,
+		"wrist and backhand follow-throughs lift cleanly toward the target (wrist %.2f, backhand %.2f)" % [shot_heights["WRIST"], shot_heights["BACKHAND"]])
 	check(shot_twists["BACKHAND"] * shot_twists["WRIST"] < 0.0, "backhand follow-through twists opposite to forehand wrist shot")
 	# Explicit slap shot windup lifts stick blade high and back while puck waits on the ice tee out front.
 	me.teleport(Vector3.ZERO, 0.0)
@@ -623,6 +625,105 @@ func run() -> void:
 		"slap shot windup hoists blade high & back (y=%.2f, z=%.2f) while puck waits on front tee (z=%.2f)" % [wind_blade.y, wind_blade.z, puck_local.z])
 	check(float(v.expression_state().strain) > 0.55, "charging a heavy shot engages focused Strain facial expression")
 	me.cancel_charge()
+	# Inspect the actual heel, not just the animation target. The puck and
+	# both grips must stay in place until the descending blade reaches it.
+	var original_side := me.stick_side
+	for hand: float in [1.0, -1.0]:
+		me.stick_side = hand
+		v.apply_look()
+		me.teleport(Vector3.ZERO, 0.0)
+		p.place(me.get_blade_position())
+		p.attach(me)
+		var top := 0 if hand > 0 else 1
+		await frames(12)
+		var spacing := v._gloves[0].position.distance_to(v._gloves[1].position)
+		var initial_spacing := spacing
+		var slip := 0.0
+		me.draw_stick(0.60)
+		for f in 48:
+			await process_frame
+			var current := v._gloves[0].position.distance_to(v._gloves[1].position)
+			slip = maxf(slip, absf(current - spacing))
+			spacing = current
+		check(spacing > initial_spacing + 0.08 and slip < 0.04,
+			"lower glove slides into a wider grip on side %d (max %.3f m per frame)" % [hand, slip])
+		var half_height := v._shaft.position.y
+		me.draw_stick(1.0)
+		await frames(50)
+		var tee := p.global_position
+		var peak := v._shaft.position
+		var bottom := v._gloves[1 - top].position
+		await frames(65)
+		check(peak.y > half_height + 0.55 and peak.distance_to(v._shaft.position) < 0.02
+			and bottom.y > v._gloves[top].position.y + 0.15 and bottom.distance_to(v._gloves[1 - top].position) < 0.03
+			and me.is_charging() and p.carrier == me and grip_fits(me) and limbs_healthy(me),
+			"partial draw deepens into a steady raised two-hand hold on side %d" % hand)
+		var elbows := [v._forearms[0].position, v._forearms[1].position]
+		var elbow_jump := 0.0
+		var glove_turn := 0.0
+		var grips := [v._gloves[0].basis.get_rotation_quaternion(), v._gloves[1].basis.get_rotation_quaternion()]
+		me.release_shot()
+		var lowest := INF
+		var closest := INF
+		var min_flex := 0.0
+		var max_flex := 0.0
+		var valid := true
+		for f in 38:
+			await process_frame
+			if f == 3:
+				check(me.striking() and p.carrier == me and p.global_position.distance_to(tee) < 0.025
+					and v._shaft.position.y < peak.y and v._shaft.position.z > peak.z, "puck waits through downswing on side %d" % hand)
+			min_flex = minf(min_flex, v._stick_flex)
+			max_flex = maxf(max_flex, v._stick_flex)
+			for i in 2:
+				elbow_jump = maxf(elbow_jump, v._forearms[i].position.distance_to(elbows[i]))
+				elbows[i] = v._forearms[i].position
+				var orientation := v._gloves[i].basis.get_rotation_quaternion()
+				glove_turn = maxf(glove_turn, orientation.angle_to(grips[i]))
+				grips[i] = orientation
+			var heel := v._shaft.position
+			lowest = minf(lowest, heel.y)
+			closest = minf(closest, v.to_global(heel).distance_to(tee))
+			valid = valid and grip_fits(me) and limbs_healthy(me)
+		check(min_flex < -0.03 and max_flex > 0.015,
+			"low-kick stick flex bows into contact and whips on release on side %d (%.3f to %.3f)" % [hand, min_flex, max_flex])
+		check(elbow_jump < 0.30 and glove_turn < deg_to_rad(45.0),
+			"elbows and gloves sweep smoothly through contact on side %d (max %.2f m, %.0f degrees)" % [hand, elbow_jump, rad_to_deg(glove_turn)])
+		check(valid and lowest <= 0.055 and closest < 0.22 and p.carrier == null and not me.striking(),
+			"blade meets tee and recovers with both grips on side %d (heel %.3f, gap %.3f)" % [hand, lowest, closest])
+		# At rest the arms have less room than during a stride. Try a
+		# backhand aimed well outside either shoulder.
+		for angle: float in [-1.2, 1.2]:
+			me.teleport(Vector3.ZERO, 0.0)
+			p.place(me.get_blade_position())
+			p.attach(me)
+			me.stick_input = -hand
+			await frames(16)
+			me.begin_charge()
+			await frames(14)
+			me.intent_move = Vector2(sin(angle), cos(angle))
+			me.release_shot()
+			me.intent_move = Vector2.ZERO
+			valid = true
+			var worst := 0.0
+			for f in 30:
+				await process_frame
+				valid = valid and grip_fits(me) and limbs_healthy(me)
+				worst = maxf(worst, top_wrist_bend(v, 0 if hand > 0 else 1))
+			check(valid and worst < 90.0, "wide backhand keeps both grips and arm reach (side %d, aim %.1f, wrist %.0f)" % [hand, angle, worst])
+	me.stick_side = original_side
+	v.apply_look()
+	me.teleport(Vector3.ZERO, 0.0)
+	p.place(me.get_blade_position())
+	p.attach(me)
+	me.begin_charge(true)
+	await frames(35)
+	me.release_shot()
+	await frames(3)
+	p.place(me.get_blade_position())
+	p.attach(me)
+	await frames(8)
+	check(p.carrier == me and not me.striking() and me.skills.shot_follow == 0.0, "losing the puck cancels a committed strike even after a quick recovery")
 	# One-timer pre-windup cocks stick high as an incoming pass approaches.
 	me.teleport(Vector3.ZERO, 0.0)
 	me.skills.reset()
@@ -635,6 +736,15 @@ func run() -> void:
 	await frames(10)
 	check(v._blade_pos.y > 0.55 and v._blade_pos.z < 0.0 and grip_fits(me) and limbs_healthy(me),
 		"queued one-timer cocks stick high in anticipation of incoming pass (y=%.2f, z=%.2f)" % [v._blade_pos.y, v._blade_pos.z])
+	# Cross-ice pass arriving beside the skates still places visual contact out in front of the lead skate.
+	p.place(Vector3(-0.45, Puck.REST_Y, 0.25))
+	p.velocity = Vector3(10.0, 0.0, 0.0)
+	p.pass_target = me
+	me.skills.queued = "shot"
+	me.skills.queue_time = 0.5
+	me._try_pickup()
+	check(me.skills.shot == "ONE-TIMER" and me.skills.slap_peak > 0.9 and me.skills.shot_contact.z >= 0.70,
+		"one-timer sets full slap peak and clamps contact zone cleanly in front of the skates")
 	me.skills.reset()
 	p.pass_target = null
 

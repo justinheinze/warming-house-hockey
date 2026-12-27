@@ -66,11 +66,11 @@ func badge() -> String:
 func bind_input() -> void:
 	if device == REMOTE:
 		return
-	if (device == SOLO and not pro) or missing:
-		return
 	unbind_input()
 	if device == SOLO:
-		prefix = "solo_skill_"
+		prefix = "solo_skill_" if pro else ""
+	if missing or prefix == "":
+		return
 	var controls := Controls.live if Controls.live != null else Controls.new()
 	# Clone the project's gamepad bindings with an explicit device filter.
 	# Each button edge is then owned by exactly one seat, even during a pass.
@@ -91,6 +91,7 @@ func bind_input() -> void:
 					var key := InputEventKey.new()
 					key.physical_keycode = code as Key
 					InputMap.action_add_event(local, key)
+			var pad_device := -1 if device == SOLO else device
 			for event in InputMap.action_get_events(action):
 				if device == SOLO and event is InputEventKey:
 					InputMap.action_add_event(local, event)
@@ -98,10 +99,10 @@ func bind_input() -> void:
 					if pro and PRO_PAD.has(action):
 						continue
 					var binding := event.duplicate() as InputEvent
-					binding.device = maxi(0, device)
+					binding.device = pad_device
 					InputMap.action_add_event(local, binding)
 			if pro and device != WASD and PRO_PAD.get(action, "") != "":
-				InputMap.action_add_event(local, controls.pad_event(PRO_PAD[action], maxi(0, device)))
+				InputMap.action_add_event(local, controls.pad_event(PRO_PAD[action], pad_device))
 
 
 func unbind_input() -> void:

@@ -97,6 +97,10 @@ var _stride := 0.0
 var _prev_stride := 0.0
 var pose_reset := 0
 var slap_wind := false
+## A committed downswing can still be interrupted by losing possession.
+const DOWNSWING := 8.0 / 60.0
+var _charge_limit := 1.0
+var _strike_velocity := Vector3.ZERO
 
 var stick_input := 0.0
 var deke := 0.0
@@ -265,6 +269,7 @@ func _physics_process(dt: float) -> void:
 	var vel := Vector3(velocity.x, 0.0, velocity.z)
 	var speed := vel.length()
 	var vel_dir := vel / speed if speed > 0.01 else Vector3.ZERO
+	var braking := intent_brake and skills.check_lunge <= 0.0
 	# Stick pulled against travel: pivot hard and scrub speed (the hockey stop).
 	var reversing := has_wish and speed > 2.0 and wish_dir.dot(vel_dir) < -0.35
 
@@ -274,6 +279,10 @@ func _physics_process(dt: float) -> void:
 	var rate := turn_rate_standing
 	if skills.move == SkateSkills.Move.SPIN:
 		_turn_velocity = 0.0
+	elif striking() and _strike_velocity.length_squared() > 0.01:
+		# Square hips and shoulders cleanly into the committed shot line during the downswing.
+		heading = atan2(_strike_velocity.x, _strike_velocity.z)
+		rate = 9.5
 	elif skills.check_lunge > 0.0 and skills.check_dir.length_squared() > 0.01:
 		# Commit torso and edges into the directional body check lunge.
 		heading = atan2(skills.check_dir.x, skills.check_dir.y)
@@ -306,7 +315,7 @@ func _physics_process(dt: float) -> void:
 	var wanted_turn := clampf(error * 10.0, -rate, rate)
 	_turn_velocity = lerpf(_turn_velocity, wanted_turn, 1.0 - exp(-dt * (24.0 if reversing else 13.0)))
 	yaw += _turn_velocity * dt
-	_braking = move_toward(_braking, float(intent_brake), dt * (15.0 if intent_brake else 24.0))
+	_braking = 0.0 if skills.check_lunge > 0.0 else move_toward(_braking, float(braking), dt * (15.0 if braking else 24.0))
 
 	var fwd := facing()
 	var right := fwd.cross(Vector3.UP)
@@ -340,13 +349,13 @@ func _physics_process(dt: float) -> void:
 		top *= 0.86
 	var lateral := wish_dir.dot(right)
 	var cross_target := 0.0
-	if has_wish and not reversing and not intent_brake and not skills.vision and speed > 2.2:
+	if has_wish and not reversing and not braking and not skills.vision and speed > 2.2:
 		cross_target = signf(lateral) * smoothstep(0.15, 0.68, absf(lateral))
 	skills.crossover = move_toward(skills.crossover, cross_target, dt * 6.5)
 	skills.backstride = move_toward(skills.backstride, 1.0 if skills.vision and v_f < -0.1 else 0.0, dt * 6.0)
 	# Open-hip NHL mohawk carving when holding Vision while moving laterally/diagonally at speed.
 	var want_mohawk := 0.0
-	if skills.vision and not intent_brake and speed > 2.4 and absf(v_l) > 1.4:
+	if skills.vision and not braking and speed > 2.4 and absf(v_l) > 1.4:
 		want_mohawk = signf(v_l) * smoothstep(1.4, 4.6, absf(v_l))
 	skills.mohawk = move_toward(skills.mohawk, want_mohawk, dt * 7.5)
 	if speed < 0.6:
@@ -358,7 +367,7 @@ func _physics_process(dt: float) -> void:
 		burst *= 1.15
 	top *= 1.0 + absf(skills.crossover) * 0.08
 	var effort := 0.0
-	if skills.vision and not intent_brake:
+	if skills.vision and not braking:
 		# Momentum-preserving NHL backwards C-cuts and open-hip mohawk glides.
 		var backward_part := clampf(-wish_dir.dot(fwd), 0.0, 1.0)
 		var vision_cap := top * lerpf(0.86, 0.79, backward_part)
@@ -368,7 +377,7 @@ func _physics_process(dt: float) -> void:
 		v_f = skate.dot(fwd)
 		v_l = skate.dot(right)
 		effort = wish_len * (0.65 + 0.35 * clampf(desired_vel.distance_to(vel) / 4.5, 0.0, 1.0))
-	elif has_wish and not intent_brake and skills.move != SkateSkills.Move.SPIN:
+	elif has_wish and not braking and skills.move != SkateSkills.Move.SPIN:
 		var align := maxf(0.0, fwd.dot(wish_dir))
 		# Feather the stick for a controlled glide, keeping existing momentum.
 		top *= lerpf(0.34, 1.0, wish_len)
@@ -377,8 +386,10 @@ func _physics_process(dt: float) -> void:
 		var ceiling := top / maxf(0.2, 1.0 - glide_drag * top / stride_accel)
 		var headroom := clampf(1.0 - v_f / ceiling, 0.0, 1.0)
 		var push := sqrt(wish_len) * align * headroom
-		if _charging:
-			push *= 0.42 if slap_wind else 0.58
+		if striking():
+			push = 0.0
+		elif _charging:
+			push *= lerpf(0.48, 0.16, charge) if slap_wind else 0.58
 		# Rhythmic stride-coupled propulsion: each skate push drives forward surge.
 		var stride_pulse := 0.82 + 0.36 * absf(sin(_stride)) if speed > 2.0 else 1.05
 		var free_accel := 1.06 if puck == null else 1.0
@@ -408,9 +419,9 @@ func _physics_process(dt: float) -> void:
 	# Edges: kill sideways slide, up to what the edges can hold.
 	var before := Vector2(v_f, v_l).length()
 	var slip := absf(v_l) / maxf(before, 0.5)
-	var scrubbing := (reversing and not skills.vision) or intent_brake
+	var scrubbing := (reversing and not skills.vision) or braking
 	var hold := stop_decel if scrubbing else edge_hold
-	if (skills.vision or skills.move == SkateSkills.Move.SPIN) and not intent_brake:
+	if (skills.vision or skills.move == SkateSkills.Move.SPIN) and not braking:
 		hold = 0
 	var bite := clampf(v_l * (1.0 - exp(-edge_grip * dt)), -hold * dt, hold * dt)
 	v_l -= bite
@@ -428,7 +439,7 @@ func _physics_process(dt: float) -> void:
 			v_l *= keep
 
 	var scrape_target := smoothstep(2.6, 6.0, absf(v_l)) * (0.18 if skills.vision else 1.0)
-	if intent_brake:
+	if braking:
 		scrape_target = maxf(scrape_target, smoothstep(0.5, 4.0, speed))
 	scrape = lerpf(scrape, scrape_target, 1.0 - exp(-14.0 * dt))
 
@@ -446,9 +457,16 @@ func _physics_process(dt: float) -> void:
 	# Stick. Online, the stick and the puck are the host's business.
 	if net_mode != Net.NONE:
 		return
+	if striking():
+		if puck == null or skills.stick_lock > 0.0:
+			cancel_charge()
+		else:
+			skills.slap_swing = maxf(0.0, skills.slap_swing - dt / DOWNSWING)
+			if skills.slap_swing < 0.0001:
+				_strike(_strike_velocity)
 	if _charging:
-		charge = minf(1.0, charge + dt / charge_time)
-		if charge >= 0.52 and deke * stick_side >= -0.35:
+		charge = minf(_charge_limit, charge + dt / charge_time)
+		if charge >= 0.58 and deke * stick_side >= -0.35:
 			slap_wind = true
 	else:
 		slap_wind = false
@@ -507,12 +525,12 @@ func facing() -> Vector3:
 func blade_local() -> Vector3:
 	# During a slap shot windup, keep the carried puck sitting cleanly on the
 	# forehand tee spot out in front while the visual stick whips high behind!
-	if _charging and slap_wind and puck != null:
+	if ((_charging and slap_wind) or striking()) and puck != null:
 		return skills.blade(Vector3(-stick_side * 0.52, 0.0, 0.94))
-	var side := 0.48 + 0.14 * _windup
+	var side := 0.48 + 0.16 * _windup + 0.08 * skills.curl_load
 	if puck != null and not _charging:
 		side += sin(_dribble) * 0.085
-	var reach := 1.10 - 0.36 * _windup + 0.32 * _follow
+	var reach := 1.10 - 0.46 * _windup - 0.14 * skills.curl_load * (1.0 - absf(deke) * 0.5) + 0.32 * _follow
 	var across := lerpf(-stick_side * side, -signf(deke) * 1.02, absf(deke))
 	if skills.protect and puck != null:
 		reach *= 0.72
@@ -557,12 +575,27 @@ func is_charging() -> bool:
 	return _charging
 
 
+func striking() -> bool:
+	return skills.slap_swing > 0.0
+
+
+## Latch the deepest pull so crossing neutral on the way up preserves power.
+func draw_stick(depth: float) -> void:
+	var limit := lerpf(0.35, 1.0, smoothstep(0.52, 0.94, depth))
+	if not _charging:
+		begin_charge(true)
+		_charge_limit = limit
+	else:
+		_charge_limit = maxf(_charge_limit, limit)
+
+
 func begin_charge(slap := false) -> void:
-	if skills.stick_lock > 0 or frozen or helpless():
+	if _charging or striking() or skills.stick_lock > 0 or frozen or helpless():
 		return
 	_charging = true
+	_charge_limit = 1.0
 	charge = 0.0
-	slap_wind = slap and deke * stick_side >= -0.35
+	slap_wind = slap
 
 
 func release_shot(one_timer := false, bonus_power := 0.0) -> void:
@@ -574,29 +607,27 @@ func release_shot(one_timer := false, bonus_power := 0.0) -> void:
 	_charging = false
 	slap_wind = false
 	charge = 0.0
-	_follow = 1.0
 	if puck == null:
 		return
 	var dir := aim_direction()
 	var speed := lerpf(shot_speed_min, shot_speed_max, power)
-	var backhand := deke * stick_side < -0.35
+	var backhand := not was_slap and deke * stick_side < -0.35
 	skills.shot = "WRIST"
 	if one_timer:
 		skills.shot = "ONE-TIMER"
-		speed = shot_speed_max * 0.94
-		skills.slap_swing = 1.0
 		skills.slap_peak = 0.96
+		speed = shot_speed_max * 0.94
 	elif backhand:
 		skills.shot = "BACKHAND"
 		speed *= 0.78
+	elif was_slap or power >= 0.76:
+		skills.shot = "SLAP"
+		speed = maxf(speed, lerpf(shot_speed_min + 7.0, shot_speed_max, maxf(power, 0.52)))
+		# A fast down-up gesture is still a slap shot, with a shorter backswing.
+		skills.slap_peak = 0.45 + 0.55 * raw_charge
 	elif power < 0.2:
 		skills.shot = "SNAP"
 		speed = maxf(speed, shot_speed_max * 0.56)
-	elif power >= 0.76 or (was_slap and raw_charge >= 0.34):
-		skills.shot = "SLAP"
-		speed = maxf(speed, lerpf(shot_speed_min + 7.0, shot_speed_max, maxf(power, 0.52)))
-		skills.slap_swing = 1.0
-		skills.slap_peak = clampf(maxf(raw_charge, 0.55), 0.45, 1.0)
 	var across := absf(velocity.dot(dir.cross(Vector3.UP)))
 	var load := scrape * 0.4 + across * 0.032 + maxf(0, velocity.length() - 6) * 0.04
 	load += (1.0 - facing().dot(dir)) * 0.12 + skills.bumped
@@ -609,11 +640,9 @@ func release_shot(one_timer := false, bonus_power := 0.0) -> void:
 	# dead straight at full power however it was struck.
 	var loaded := cannon > 0.0
 	if loaded:
-		cannon = 0.0
 		skills.shot = "CANNON"
 		skills.accuracy = 1.0
-		skills.slap_swing = 1.0
-		skills.slap_peak = 1.0
+		skills.slap_peak = 0.45 + 0.55 * raw_charge
 		speed = maxf(speed, shot_speed_max) * Arcade.CANNON_POWER
 	elif Arcade.live != null:
 		speed *= Arcade.SHOT_POWER
@@ -622,8 +651,22 @@ func release_shot(one_timer := false, bonus_power := 0.0) -> void:
 		var bias := -1.0 if velocity.dot(dir.cross(Vector3.UP)) > 0 else 1.0
 		dir = dir.rotated(Vector3.UP, bias * (1.0 - skills.accuracy) * 0.063)
 	skills.shot_side = -1.0 if backhand and not loaded and not one_timer else 1.0
-	skills.shot_follow = 1.0
-	_launch(dir * (speed + maxf(0.0, velocity.dot(dir)) * 0.4))
+	var shot_velocity := dir * (speed + maxf(0.0, velocity.dot(dir)) * 0.4)
+	if was_slap and not one_timer and not backhand:
+		_strike_velocity = shot_velocity
+		skills.shot_follow = 0.0
+		skills.slap_swing = 1.0
+		return
+	_strike(shot_velocity)
+
+
+func _strike(shot_velocity: Vector3) -> void:
+	var loaded := skills.shot == "CANNON"
+	if loaded:
+		cannon = 0.0
+	skills.slap_swing = 0.0
+	_follow = 1.0
+	_launch(shot_velocity)
 	if loaded and Arcade.live != null:
 		Arcade.live.fire_cannon(self)
 
@@ -744,6 +787,8 @@ func lose_puck(recover_seconds: float) -> void:
 
 
 func cancel_charge() -> void:
+	skills.slap_swing = 0.0
+	_strike_velocity = Vector3.ZERO
 	_charging = false
 	slap_wind = false
 	charge = 0.0
@@ -765,6 +810,8 @@ func teleport(to: Vector3, new_yaw: float) -> void:
 	_stop_armed = false
 	_cut_burst = 0.0
 	slap_wind = false
+	_charge_limit = 1.0
+	_strike_velocity = Vector3.ZERO
 	_poke_time = 0
 	_poke_cooldown = 0
 	_pickup_cooldown = 0
@@ -800,7 +847,6 @@ func flip_puck() -> void:
 	_follow = 0.8
 	skills.shot = "FLIP"
 	skills.shot_side = 1.0
-	skills.shot_follow = 0.72
 	skills.accuracy = 1.0
 	_launch(aim_direction() * 10.0 + Vector3.UP * 6.5)
 
@@ -847,6 +893,14 @@ func _stick_direction() -> Vector3:
 
 func _launch(puck_velocity: Vector3, is_pass := false) -> void:
 	var p := puck
+	if not is_pass:
+		skills.shot_contact = to_local(p.global_position).slide(Vector3.UP)
+		# On a one-timer the pass may enter the pickup circle right beside the skates;
+		# keep the visual contact point in front of the lead skate so the stick sweeps through cleanly.
+		if skills.shot == "ONE-TIMER":
+			skills.shot_contact.z = maxf(skills.shot_contact.z, 0.72)
+		skills.shot_angle = angle_difference(yaw, atan2(puck_velocity.x, puck_velocity.z))
+		skills.shot_follow = 1.0
 	if not is_pass and is_human:
 		skills.aim_result = _shot_line(p.global_position, puck_velocity)
 	_pickup_cooldown = 0.4

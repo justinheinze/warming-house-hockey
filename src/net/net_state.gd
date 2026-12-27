@@ -297,7 +297,7 @@ static func place(s: Skater, a: SkaterState, b: SkaterState, t: float, dt: float
 
 ## Everything about a skater that isn't where they are: the stick, the hands,
 ## what they are in the middle of.
-static func pose(s: Skater, a: SkaterState, b: SkaterState, t: float, dt: float) -> void:
+static func pose(s: Skater, a: SkaterState, b: SkaterState, t: float, dt: float, puck: PuckState = null) -> void:
 	var st := b
 	var k := s.skills
 	s.frozen = st.flags & FROZEN != 0
@@ -308,7 +308,9 @@ static func pose(s: Skater, a: SkaterState, b: SkaterState, t: float, dt: float)
 	s.charge = lerpf(a.charge, st.charge, t) if s._charging and a.flags & CHARGING else st.charge
 	s.deke = lerpf(a.deke, st.deke, t)
 	s._follow = st.follow
-	k.slap_swing = st.slap_swing
+	# Interpolate countdowns only within a stroke. Interpolating from zero
+	# into a new swing would play the motion backwards.
+	k.slap_swing = lerpf(a.slap_swing, st.slap_swing, t) if a.slap_swing >= st.slap_swing and st.shot_follow == 0.0 else st.slap_swing
 	k.slap_peak = st.slap_peak
 	# A predicted skater's own physics sees to these.
 	if s.net_mode != Skater.Net.PREDICTED:
@@ -323,7 +325,13 @@ static func pose(s: Skater, a: SkaterState, b: SkaterState, t: float, dt: float)
 	k.bump = st.bump
 	k.bumped = st.bumped
 	k.stick_lock = st.stick_lock
-	k.shot_follow = st.shot_follow
+	# Use the last carried position and the outgoing puck velocity already
+	# in the snapshots. Store the point once, before _show_puck moves it.
+	if st.shot_follow > 0.0 and k.shot_follow <= 0.0:
+		k.shot_contact = s.to_local(s.puck.global_position).slide(Vector3.UP) if s.puck != null else Vector3(-s.stick_side * k.shot_side * 0.52, 0.0, 0.94)
+		var has_vel := puck != null and (puck.vel.x * puck.vel.x + puck.vel.z * puck.vel.z) > 0.25
+		k.shot_angle = angle_difference(st.yaw, atan2(puck.vel.x, puck.vel.z)) if has_vel else 0.0
+	k.shot_follow = lerpf(a.shot_follow, st.shot_follow, t) if a.shot_follow >= st.shot_follow else st.shot_follow
 	k.pass_follow = st.pass_follow
 	k.catch_recoil = st.catch_recoil
 	k.shot = SHOTS[st.shot]

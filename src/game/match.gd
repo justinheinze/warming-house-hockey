@@ -87,6 +87,7 @@ var _locker_tab := 0
 var _builder_tab := 0
 var _settings_tab := 0
 ## The Controls tab lists the keyboard's keys, or the gamepad's buttons.
+const PAD_FIRST := 3  # Showing, Preset and Sticks precede the button rows.
 var _controls_pad := false
 ## On a Steam Deck (see Handheld), and whether Steam's keyboard was asked for.
 var _handheld := false
@@ -1656,9 +1657,10 @@ func _control_tip(row: int) -> String:
 	if _controls_note != "":
 		return "%s|%s" % [str(menu.rows[row]).split("|")[0], _controls_note]
 	if _controls_pad:
-		var id: String = Controls.BUTTONS[clampi(row - 1, 0, Controls.BUTTONS.size() - 1)]
-		var layout := "Skill Stick" if roster.pro else "Classic"
-		return "%s LAYOUT|Enter or A, then the button to use. The game came with this on %s" % [layout.to_upper(), Controls.BUTTON_NAMES[id]]
+		var id: String = Controls.BUTTONS[clampi(row - PAD_FIRST, 0, Controls.BUTTONS.size() - 1)]
+		var base := keys.custom_base if keys.layout == Controls.Layout.CUSTOM else keys.layout
+		var preset_btn: String = str(Controls.BUTTON_NAMES.get(str(Controls.PRESETS[base].get(id, id)), id.to_upper()))
+		return "%s|Press A or Enter, then the new button (preset default: %s). Swaps save to Custom" % [Controls.LAYOUT_NAMES[keys.layout], preset_btn]
 	var action: String = Controls.KEYS[clampi(row - 1, 0, Controls.KEYS.size() - 1)][0]
 	if keys.crowds_second_keyboard():
 		return "CHANGE KEY|One of these keys is the arrow-keys player's, so Local Play's WASD player keeps the standard keys"
@@ -1675,10 +1677,10 @@ func _on_captured(row: int, event: InputEvent) -> void:
 		var id := Controls.id_of(event)
 		if event is InputEventKey:
 			note = "That was a key. Set Showing to Keyboard to move keys"
-		elif id == "" or row < 1 or row > Controls.BUTTONS.size():
+		elif id == "" or row < PAD_FIRST or row >= PAD_FIRST + Controls.BUTTONS.size():
 			note = "Only A, B, X, Y, the bumpers, the triggers and the stick clicks can trade places"
 		else:
-			note = keys.set_button(Controls.BUTTONS[row - 1], id)
+			note = keys.set_button(Controls.BUTTONS[row - PAD_FIRST], id)
 	elif not event is InputEventKey:
 		note = "That was a gamepad button. Set Showing to Gamepad to move buttons"
 	elif row >= 1 and row <= Controls.KEYS.size():
@@ -1687,11 +1689,24 @@ func _on_captured(row: int, event: InputEvent) -> void:
 
 
 ## Put the controls as they now stand into use, and keep them.
-func _controls_changed(row: int, note := "") -> void:
-	locker.controls.apply()
+func _apply_controls() -> void:
+	var keys := locker.controls
+	roster.pro = keys.skill_stick()
+	locker.pro = roster.pro
+	keys.apply()
 	for player in roster.players:
-		player.bind_input()
+		if player.device != LocalPlayer.REMOTE:
+			player.pro = roster.pro
+			player.bind_input()
+			if is_instance_valid(player.skater):
+				player.skater.skills.reset_input()
+				player.skater.cancel_charge()
+				(player.skater.get_node("Controller") as PlayerController).reset_buttons()
 	locker.save()
+
+
+func _controls_changed(row: int, note := "") -> void:
+	_apply_controls()
 	_controls_note = note
 	_settings_menu(row)
 	# The corner hints name keys and buttons: bring them up to date under the menu.
@@ -1789,7 +1804,7 @@ func _settings_menu(row := 0) -> void:
 			if not paused_in_game:
 				options.append("POND|" + scenery.pond.name)
 			options.append("CAMERA|" + BroadcastCamera.VIEWS[camera.view])
-			options.append("GAMEPAD|" + ("SKILL STICK" if roster.pro else "CLASSIC"))
+			options.append("GAMEPAD|" + Controls.LAYOUT_NAMES[locker.controls.layout])
 			options.append("HUD SIZE|" + ("LARGE" if locker.large_hud else "NORMAL"))
 		"PICTURE":
 			options.append("GRAPHICS|" + Scenery.QUALITY[locker.graphics])
@@ -1807,12 +1822,14 @@ func _settings_menu(row := 0) -> void:
 			var keys := locker.controls
 			options.append("SHOWING|" + ("GAMEPAD" if _controls_pad else "KEYBOARD"))
 			if _controls_pad:
+				options.append("PRESET|" + Controls.LAYOUT_NAMES[keys.layout])
+				options.append("STICKS|" + ("RS SKATE   /   LS SHOOT" if keys.swapped() else "LS SKATE   /   RS SHOOT"))
 				for id: String in Controls.BUTTONS:
 					options.append("%s|%s|key" % [Controls.role(id, roster.pro), keys.button_name(id)])
 			else:
 				for entry: Array in Controls.KEYS:
 					options.append("%s|%s|key" % [entry[1], keys.key_name(entry[0]).to_upper()])
-			options.append("RESET TO DEFAULTS")
+			options.append("RESET GAMEPAD" if _controls_pad else "RESET KEYBOARD")
 		"SOUND":
 			options.append("ON-ICE SFX|%d%%" % roundi(locker.sfx_volume * 100.0))
 			options.append("LAKE AMBIENCE|%d%%" % roundi(locker.ambience_volume * 100.0))
@@ -1965,13 +1982,14 @@ func _adjust(row: int, step: int) -> void:
 				locker.resolution = clampi(notch, 5, 10) / 10.0 if notch >= 5 else 0.0
 				_apply_picture()
 				locker.save()
-			"GAMEPAD":
-				roster.pro = not roster.pro
-				locker.pro = roster.pro
-				locker.save()
-				for p in roster.players:
-					p.pro = roster.pro
-					p.bind_input()
+			"GAMEPAD", "PRESET":
+				locker.controls.cycle(step)
+				_controls_changed(row)
+				return
+			"STICKS":
+				locker.controls.swap_sticks()
+				_controls_changed(row)
+				return
 			"HUD SIZE":
 				locker.large_hud = not locker.large_hud
 				_apply_picture()
@@ -2007,9 +2025,8 @@ func _adjust(row: int, step: int) -> void:
 			"DRILL": station = posmod(station + step, SkillsRink.NAMES.size()) as SkillsRink.Drill
 			"STARTING ROLE": roster.solo_role = posmod(roster.solo_role + step, SkateSkills.ROLES.size()) as SkateSkills.Role
 			"GAMEPAD":
-				roster.pro = not roster.pro
-				locker.pro = roster.pro
-				locker.save()
+				locker.controls.cycle(step)
+				_apply_controls()
 			_: return
 		_skills_menu(row)
 		return
@@ -2478,6 +2495,8 @@ func _on_tab_changed(tab: int) -> void:
 			announcer.stop()
 			_controls_note = ""
 			_settings_tab = posmod(tab, SETTINGS_TABS.size())
+			if SETTINGS_TABS[_settings_tab] == "CONTROLS" and menu.on_pad():
+				_controls_pad = true
 			_settings_menu(0)
 
 
@@ -2571,9 +2590,12 @@ func _choose(row: int) -> void:
 				"BACK": _back()
 				"RESTART NOW": _restart()
 				"RUN BENCHMARK": _run_benchmark()
-				"RESET TO DEFAULTS":
-					locker.controls.reset()
-					_controls_changed(row, "Every key and button is back where the game put it")
+				"RESET GAMEPAD":
+					locker.controls.reset_pad()
+					_controls_changed(row, "Skill Stick restored and Custom cleared")
+				"RESET KEYBOARD":
+					locker.controls.keys.clear()
+					_controls_changed(row, "Keyboard defaults restored")
 				_:
 					if str(menu.rows[row]).ends_with("|key"):
 						# The next key or button pressed is this control's.
@@ -2837,12 +2859,12 @@ func _play_hint() -> String:
 	var keys := locker.controls
 	var on := func(id: String) -> String: return keys.button_name(id)
 	var hint := "SHOOT/HIT  %s / %s    PASS/SWITCH  %s / %s    HUSTLE  %s / %s    VISION  %s / %s" % [
-		"RS" if roster.pro else on.call("x"), keys.key_name("shoot"), on.call("rt" if roster.pro else "a"), keys.key_name("pass"),
+		keys.hands() if roster.pro else on.call("x"), keys.key_name("shoot"), on.call("rt" if roster.pro else "a"), keys.key_name("pass"),
 		on.call("l3" if roster.pro else "rt"), keys.key_name("hustle"), on.call("lt" if roster.pro else "l3"), keys.key_name("vision")]
 	if arcade != null:
 		hint += "    SPECIAL  %s + %s / %s" % [on.call("lt"), on.call("rt"), keys.key_name("special")]
-	hint += "\nSKILLS  %s / %s + RS / %s %s %s %s     PAUSE & GUIDE  Start / Esc     HIDE  %s" % [
-		on.call("lb"), keys.key_name("modifier"), keys.key_name("stick_left"), keys.key_name("stick_up"),
+	hint += "\nSKILLS  %s / %s + %s / %s %s %s %s     PAUSE & GUIDE  Start / Esc     HIDE  %s" % [
+		on.call("lb"), keys.key_name("modifier"), keys.hands(), keys.key_name("stick_left"), keys.key_name("stick_up"),
 		keys.key_name("stick_down"), keys.key_name("stick_right"), keys.key_name("toggle_help")]
 	if training != null:
 		hint = SkillsRink.TASKS[station] + "     •     RESET  Back / %s\n" % keys.key_name("reset_puck") + hint
@@ -2926,7 +2948,7 @@ func _skills_menu(row := 0) -> void:
 	var options := [
 		"DRILL|" + SkillsRink.NAMES[station],
 		"STARTING ROLE|" + SkateSkills.ROLES[roster.solo_role],
-		"GAMEPAD|" + ("SKILL STICK" if roster.pro else "CLASSIC"),
+		"GAMEPAD|" + Controls.LAYOUT_NAMES[locker.controls.layout],
 		"START DRILL",
 		"BACK",
 	]
@@ -2973,8 +2995,10 @@ func _refresh_tip() -> void:
 						drawn.x, drawn.y, rate_str]
 				else:
 					menu.scout = "PICTURE SIZE|%d × %d. 100%% draws every pixel; go back to Auto if play turns choppy" % [drawn.x, drawn.y]
-			"GAMEPAD":
-				menu.scout = "GAMEPAD LAYOUT|Skill Stick matches EA NHL (RS shoot/hit, RT pass/switch, RB poke/saucer, LT vision, L3 hustle); Classic uses A pass & RT hustle"
+			"GAMEPAD", "PRESET":
+				menu.scout = locker.controls.layout_hint()
+			"STICKS":
+				menu.scout = "STICK ASSIGNMENT|Swap skating and shooting. Stick clicks can be remapped below"
 			"HUD SIZE":
 				menu.scout = "HUD SIZE|Large draws the scoreboard, captions and prompts a size up, for a small screen or a far couch"
 			"V-SYNC":
@@ -3004,10 +3028,11 @@ func _refresh_tip() -> void:
 			"RUN BENCHMARK":
 				menu.scout = "RUN BENCHMARK|Times each preset on this pond for a few seconds and says which fits this computer"
 			"SHOWING":
-				menu.scout = "GAMEPAD BUTTONS|Two buttons trade places. Sticks, D-pad and menus stay as they are" if _controls_pad \
+				menu.scout = "GAMEPAD|Choose a preset or change a binding to save your own Custom layout" if _controls_pad \
 					else "KEYBOARD KEYS|For solo play and Local Play's WASD player. The arrow-keys player keeps a set of their own"
-			"RESET TO DEFAULTS":
-				menu.scout = "RESET TO DEFAULTS|" + (_controls_note if _controls_note != "" else "Puts every key and button back where the game had it")
+			"RESET GAMEPAD", "RESET KEYBOARD":
+				var tip := "Restore Skill Stick and clear Custom. Keyboard stays as is" if _controls_pad else "Restore all keys. Gamepad stays as is"
+				menu.scout = label + "|" + (_controls_note if _controls_note != "" else tip)
 			_:
 				menu.scout = _control_tip(menu.index) if str(menu.rows[menu.index]).ends_with("|key") else ""
 		menu.queue_redraw()
@@ -3075,7 +3100,7 @@ func _refresh_tip() -> void:
 		match label:
 			"FREE SKATE": menu.scout = "FREE SKATE|Open ice with shot speed, accuracy readout and instant puck reset"
 			"SKILLS & DRILLS": menu.scout = "SKILLS & DRILLS|Four timed drills to practice edges, shooting, passing and dekes"
-			"FIELD GUIDE": menu.scout = "FIELD GUIDE|Complete controls reference for Classic, Skill Stick and keyboard"
+			"FIELD GUIDE": menu.scout = "FIELD GUIDE|Controls for your active gamepad preset and both keyboards"
 			_: menu.scout = ""
 		menu.queue_redraw()
 		return
@@ -3111,7 +3136,7 @@ func _refresh_tip() -> void:
 	match label:
 		"DRILL": menu.scout = "%s|%s" % [SkillsRink.NAMES[station], SkillsRink.TASKS[station]]
 		"STARTING ROLE": menu.scout = "%s|%s" % [SkateSkills.ROLES[roster.solo_role], SkateSkills.FOCUS[roster.solo_role]]
-		"GAMEPAD": menu.scout = "GAMEPAD LAYOUT|Saved across sessions — Skill Stick (EA NHL) or Classic"
+		"GAMEPAD": menu.scout = locker.controls.layout_hint()
 		_: menu.scout = ""
 	menu.queue_redraw()
 
@@ -3120,7 +3145,7 @@ func _guide(page: int) -> void:
 	var content := FieldGuide.pages(roster.pro, locker.controls)
 	_guide_page = posmod(page, content.size())
 	var data: Array = content[_guide_page]
-	var layout := "SKILL STICK" if roster.pro else "CLASSIC"
+	var layout: String = Controls.LAYOUT_NAMES[locker.controls.layout]
 	menu.show_page(Clubhouse.Page.GUIDE, data[0], data.slice(1), 0,
 		"%s     /     %d OF %d" % [layout, _guide_page + 1, content.size()],
 		"", GUIDE_TABS.duplicate(), _guide_page)

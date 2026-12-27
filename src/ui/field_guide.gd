@@ -9,30 +9,31 @@ static func pages(pro: bool, controls: Controls = null) -> Array:
 	var b := func(id: String) -> String: return set.button_name(id)
 	var mod_key: String = k.call("modifier")
 	var mod_pad: String = b.call("lb")
+	var hands := set.hands()
 	return [
 		["SKATING & DEFENSE",
 			"CONTROLS|Gamepad    /    WASD    /    Arrow keys",
 			"HUSTLE|%s   /   %s   /   Period      •      Hold or pump to burst" % [b.call("l3" if pro else "rt"), k.call("hustle")],
 			"VISION  •  MOHAWK|%s   /   %s   /   U      •      Backskate, pivot & face play" % [b.call("lt" if pro else "l3"), k.call("vision")],
-			"BODY CHECK|%s   /   %s   /   Slash      •      Lunge with momentum into contact" % [
-				"Flick RS or %s" % b.call("b") if pro else b.call("b"), k.call("brake")],
-			"PROTECT   /   BLOCK|%s   /   %s   /   O      •      Shield puck or drop to block" % [
-				"%s  /  %s or %s" % [b.call("a"), mod_pad, b.call("y")] if pro else b.call("r3"), k.call("guard")],
+			"BODY CHECK|%s   /   %s   /   Slash      •      %s" % [
+				"%s down then up or %s" % [hands, b.call("b")] if pro else b.call("b"), k.call("brake"), "Flick up to shove" if pro else "Lean into the check"],
+			"PROTECT   /   BLOCK|%s   /   %s   /   O      •      Shield or block" % [
+				"%s + %s sideways  /  %s" % [b.call("l3"), hands, mod_pad] if pro else b.call("r3"), k.call("guard")],
 			"POKE  •  SKILL STICK|%s   /   %s   /   N      •      %s" % [
 				b.call("rb" if pro else "x"), k.call("shoot"),
-				"Tap to poke, hold + RS to sweep" if pro else "Aim the blade with RS"],
+				"Tap to poke, hold + %s to sweep" % hands if pro else "Aim the blade with %s" % hands],
 			"STICK LIFT|%s   /   %s + %s   /   B + N" % [
 				"%s or %s" % [b.call("a"), b.call("x")] if pro else "%s + %s" % [mod_pad, b.call("x")], mod_key, k.call("shoot")],
 			"SWITCH|%s   /   %s   /   M      •      Without the puck" % [b.call("rt" if pro else "a"), k.call("pass")]],
 		["HANDS & FAKES",
 			"MODIFIER|Hold %s   /   %s   /   B with the puck" % [mod_pad, mod_key],
 			"SHOULDER FAKE|Tap %s   /   %s on its own" % [mod_pad, mod_key],
-			"TOE DRAG|RS down   /   %s   /   0" % k.call("stick_down"),
-			"THROUGH THE LEGS|RS left   /   %s   /   7" % k.call("stick_left"),
-			"SPIN-O-RAMA|RS right   /   %s   /   9      •      Set your edges first" % k.call("stick_right"),
-			"LOOSE PUCK|RS up   /   %s   /   8      •      Chase the puck down" % k.call("stick_up"),
+			"TOE DRAG|%s down   /   %s   /   0" % [hands, k.call("stick_down")],
+			"THROUGH THE LEGS|%s left   /   %s   /   7" % [hands, k.call("stick_left")],
+			"SPIN-O-RAMA|%s right   /   %s   /   9      •      Set your edges first" % [hands, k.call("stick_right")],
+			"LOOSE PUCK|%s up   /   %s   /   8      •      Chase the puck down" % [hands, k.call("stick_up")],
 			"ONE-HAND TUCK|%s   /   %s   /   Comma" % [b.call("y"), k.call("flip")],
-			"SKATE KICK|%s   /   %s   /   Slash      •      Or %s alone to brace/stop" % [b.call("b"), k.call("brake"), b.call("b")]],
+			"SKATE KICK|%s   /   %s   /   Slash      •      Brace with %s" % [b.call("b"), k.call("brake"), b.call("a" if pro else "b")]],
 		["MOVE THE PUCK",
 			"CONTROLS|Gamepad    /    WASD    /    Arrow keys",
 			"PASS|%s   /   %s   /   M      •      Hold for power, %s cancels" % [b.call("rt" if pro else "a"), k.call("pass"), mod_pad],
@@ -44,16 +45,16 @@ static func pages(pro: bool, controls: Controls = null) -> Array:
 			"GIVE & GO|%s + %s   /   %s + %s   /   B + M      •      Skate for the return" % [mod_pad, b.call("rt" if pro else "a"), mod_key, k.call("pass")],
 			"ONE TOUCH|Tap %s just before receiving a pass" % b.call("rt" if pro else "a"),
 			"FLIP  •  DUMP|%s   /   %s   /   Comma      •      Watch the snowbanks" % [
-				"%s or %s + RS up" % [b.call("y"), b.call("rb")] if pro else b.call("y"), k.call("flip")]],
+				"%s or %s + %s up" % [b.call("y"), b.call("rb"), hands] if pro else b.call("y"), k.call("flip")]],
 		["FINISHING",
-			"WRIST  •  SNAP|Hold RS side & roll up, flick RS up, or tap %s / %s" % [b.call("x"), k.call("shoot")],
-			"SLAP SHOT|Pull RS down to wind up, flick up (or hold %s / %s)" % [b.call("x"), k.call("shoot")],
-			"DEKE  •  CURL|RS left or right   /   %s or %s   /   7 or 9" % [k.call("stick_left"), k.call("stick_right")],
-			"BACKHAND|Hold the puck on the off side and roll RS up",
+			"WRIST  •  SNAP|Hold %s sideways & roll up, flick up, or tap %s / %s" % [hands, b.call("x"), k.call("shoot")],
+			"SLAP SHOT|Hold %s down, pull farther for power, flick up (or hold %s / %s)" % [hands, b.call("x"), k.call("shoot")],
+			"DEKE  •  CURL|%s left or right   /   %s or %s   /   7 or 9" % [hands, k.call("stick_left"), k.call("stick_right")],
+			"BACKHAND|Hold the puck on the off side and roll %s up" % hands,
 			"FAKE SLAP SHOT|%s   /   %s + %s   /   B + N" % [
 				b.call("r3") if pro else "%s + %s" % [mod_pad, b.call("x")], mod_key, k.call("shoot")],
-			"ONE-TIMER|Pull RS down or tap shoot as a pass arrives",
-			"AIM|Left stick / movement aims corners — set your edges first"],
+			"ONE-TIMER|Pull %s down or tap shoot as a pass arrives" % hands,
+			"AIM|%s stick / movement aims corners — set your edges first" % ("Right" if set.swapped() else "Left")],
 		["ARCADE RULES",
 			"HOW|Game setup      •      RULES      •      ARCADE",
 			"HEAT|Passes, shots, steals and hits fill your team's meter",

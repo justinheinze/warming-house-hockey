@@ -22,7 +22,7 @@ Navigate menus with **mouse** (hover, click rows, click `‹`/`›` arrows, clic
 The main menu groups everything into five clean entries:
 
 - **Play** — **4-on-4 Game** (pick two teams, pond, Rookie/Pro/All-Star difficulty, and Pond Rules or [Arcade](#arcade)), **Warming House Cup** (travelling eight-team knockout bracket across the lakes), **Career** (multi-season promotion/relegation leagues — see [Career](#career)), **Local Play** (two to four players on any mix of gamepads and keyboards), **LAN Play** (two to four players on the same Wi-Fi or wired network), and **Online Play** (two to four players over Steam — grayed out as **STEAM ONLY** in standalone zips; see [Online Play](#online-play)).
-- **Practice** — **Free Skate** (open ice with shot speed and instant puck reset), **Skills & Drills** (five drills, six roles and two controller layouts), and the five-tab **Field Guide**.
+- **Practice** — **Free Skate** (open ice with shot speed and instant puck reset), **Skills & Drills** (five drills, six roles and five controller presets), and the five-tab **Field Guide**.
 - **Clubhouse** — **Locker Room** (tabbed skater customization — see [Locker Room](#locker-room)), **Team Builder** (up to four custom clubs), and **Trophy Case** (14 unlockable prizes).
 - **Settings** — four tabs, **Game**, **Picture**, **Sound** and **Controls**. See [Settings](#settings). Also available from the pause menu.
 - **Quit** — exits the game.
@@ -39,7 +39,7 @@ The game launches in fullscreen (press **F11** or **Alt+Enter** anytime to toggl
 
 - **Pond** picks the lake, and the scenery behind the menu changes as you go (see [The six ponds](#the-six-ponds)). It is not offered while a game is paused.
 - **Camera** offers **Always Up** (your team attacks up), **Broadcast** (Home attacks right) and **End Ice** (Home attacks up). Always Up follows the first local player on a shared screen and keeps the same direction through turnovers. Skating, aiming and defensive reach follow the screen. Shot and deke gestures stay the same. Each online player can choose a view independently.
-- **Gamepad** saves the layout, `Skill Stick` (default, matching EA Sports NHL controls) or `Classic`.
+- **Gamepad** selects a saved layout for the pads on this machine. Open the **Controls** tab to edit it.
 - **HUD Size** on **Large** draws the scoreboard, captions and prompts a quarter bigger, for a small screen or a far couch. The menus already fit the window.
 
 ### Picture
@@ -66,8 +66,17 @@ The first time the game runs on a computer it times a few seconds behind the tit
 **Showing** switches the list between the keyboard and the gamepad.
 
 - **Keyboard.** Every control is listed with the key it is on. Choose a row, press a key, and the control moves there. A key already in use trades places with the one given up, so no two controls ever share a key. **Esc** and **M** stay the game's own. These keys are for solo play and for Local Play's WASD player. Local Play's arrow-keys player keeps a fixed set.
-- **Gamepad.** Two buttons trade places: choose one, press the other, and everything the game asked of the first is asked of the second. **A**, **B**, **X**, **Y**, the bumpers, the triggers and the stick clicks can move. The sticks, the D-pad and the menu buttons stay as they are. The trades apply to both layouts.
-- **Reset to Defaults** puts every key and button back.
+- **Gamepad.** Start with a **Preset**. Select an action with **A** or **Enter**, then press a face button, bumper, trigger or stick click. The two assignments trade places, including their defensive actions. **Esc** or a mouse click cancels capture. **Sticks** swaps skating and shooting independently of stick clicks. The D-pad and menu buttons keep their usual jobs.
+- **Custom** appears after your first change. Switch presets freely to try them out. Editing a preset replaces the one Custom slot with your new setup. Existing button swaps from earlier versions load as Custom.
+- **Reset Gamepad** restores Skill Stick and clears Custom. **Reset Keyboard** restores the keyboard independently.
+
+| Preset | Skate / stickhandle | Shoot button | Pass / switch | Hustle |
+|---|---|---|---|---|
+| Skill Stick | LS / RS | X | RT | L3 |
+| Classic | LS / RS | X | A | RT or RB |
+| Hybrid | LS / RS | B | A | L3 |
+| Bumper | LS / RS | RT | RB | L3 |
+| Southpaw | RS / LS | X | LT | R3 |
 
 The Field Guide and the hints on the ice show the keys and buttons you have set. The tables on this page list the ones the game starts with.
 
@@ -287,20 +296,25 @@ Push from a standstill for a fast start. Turn at speed to cross over. The outer 
 
 ### Advanced controls
 
-**Skill Stick** (EA Sports NHL layout) is the default. Choose **Classic** in Settings → Game → Gamepad or in Skills & Drills to switch every pad. Both layouts use the left stick for skating and aiming and the right stick (RS) for stickhandling, curl wrist shots, and slap shots. L3 and R3 mean clicking the left and right sticks. The keyboard bindings stay the same.
+**Skill Stick** is the default. Choose another preset in **Settings → Game → Gamepad**, **Settings → Controls** or **Skills & Drills**. LS and RS are the left and right sticks. L3 and R3 mean clicking them.
 
-| Action | Skill Stick (Default / EA NHL) | Classic | WASD | Arrows |
+Flick the shooting stick up for a snap shot. Hold it sideways and roll up for a wrist shot or backhand. Queue a one-timer while the pass is coming to you to strike on arrival.
+
+For a slap shot, pull the shooting stick down and hold. A partial pull holds a shorter windup. Pull farther to raise the stick and add power, then flick up to shoot. A quick down-up gives you a compact swing. To cancel, let the stick rest at center. With the shoot button or **Space**, hold for a full windup and release to fire. You can glide and aim while holding either control. The puck stays exposed until contact, so a defender can still knock it away.
+
+| Action | Skill Stick (default) | Classic | WASD | Arrows |
 |---|---|---|---|---|
 | Vision / Mohawk | LT | L3 | Q | U |
 | Hustle | L3 (hold or pump) | RT or RB | Shift | Period |
-| Stop / Reverse-hit brace | B | LT or B | C | Slash |
-| Body check (without puck) | Flick RS (or B) | LT or B | C | Slash |
-| Protect puck / Block shot | A / LB or Y | R3 | G | O |
+| Stop | B | LT or B | C | Slash |
+| Reverse-hit brace | A | LT or B | — | — |
+| Body check (without puck) | RS down then up or B, flick up for a shove | LT or B | C | Slash |
+| Protect puck / Block shot | Hold L3 + RS sideways / LB or Y | R3 | G | O |
 | Poke / Defensive Skill Stick | RB (tap poke, hold + RS sweep) | X | Space | N |
 | Stick lift | A or X | LB + X | Z + Space | B + N |
 | Pass (LB cancels) | RT | A | E | M |
 | Switch without puck | RT | A | E | M |
-| Saucer | RB | LB + RB | T | Y |
+| Saucer | Tap and release RB | LB + RB | T | Y |
 | Bank | LB + RB | LB + RT | Z + T | B + Y |
 | Give-and-go | LB + RT | LB + A | Z + E | B + M |
 | Flip / Dump | Y (or RB + RS up) | Y | F | Comma |

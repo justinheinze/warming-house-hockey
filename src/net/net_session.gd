@@ -32,7 +32,7 @@ enum Msg { HELLO, WELCOME, REFUSE, LOBBY, SEAT, START, END, TO_LOBBY, EVENTS, IN
 ## Things that happen once and can't be read off a snapshot.
 enum Fx { SOUND, BANNER, TOAST, HIDE_BANNER, BURST, RING, FLASH, SHAKE, NOTE, GOAL, SHOT, RUMBLE, PAUSE, REC, DRESS }
 
-const VERSION := 2
+const VERSION := 3
 const PORT := 24642
 const BEACON_PORT := 24641
 const SEATS := 4
@@ -1210,7 +1210,7 @@ func _show(a: Snap, b: Snap, t: float, newest: Snap, dt: float) -> void:
 			if st.pose != shown:
 				_shown[s] = st.pose
 				_jump(s, newest)
-			NetState.pose(s, st, st, 1.0, dt)
+			NetState.pose(s, st, st, 1.0, dt, newest.puck)
 			continue
 		var before := s.global_position
 		if NetState.place(s, a.skaters[i], b.skaters[i], t, dt, shown):
@@ -1222,7 +1222,7 @@ func _show(a: Snap, b: Snap, t: float, newest: Snap, dt: float) -> void:
 			s._prev_pos = s.global_position
 		if s == _handed_back:
 			_handed_back = null
-		NetState.pose(s, a.skaters[i], b.skaters[i], t, dt)
+		NetState.pose(s, a.skaters[i], b.skaters[i], t, dt, b.puck)
 	_show_puck(a.puck, b.puck, t, dt)
 	if now.score != _score:
 		_score = now.score
@@ -1328,7 +1328,10 @@ func _drive(s: Skater, frame: Array, pro: bool) -> void:
 	s.intent_brake = buttons & NetPad.bit("brake") != 0 and not deke_mod
 	s.intent_look = Vector2.ZERO
 	s.skills.vision = buttons & NetPad.bit("vision") != 0
-	s.skills.protect = has_puck and not deke_mod and (guard or (pro and buttons & NetPad.bit("pad_a") != 0))
+	var protect := pro and s.intent_hustle and absf(frame[3].x) > 0.48 and has_puck
+	s.skills.protect = has_puck and not deke_mod and (guard or protect)
+	if protect:
+		s.intent_hustle = false
 	s.skills.blocking = not has_puck and (guard or (pro and (mod or buttons & NetPad.bit("pad_y") != 0)))
 	s.skills.dss = not has_puck and pro and buttons & NetPad.bit("pad_rb") != 0 and not s.skills.blocking
 

@@ -8,6 +8,13 @@ extends RefCounted
 ## The buttons in a frame, in bit order.
 const BUTTONS := ["shoot", "pass", "flip", "hustle", "brake", "vision", "guard", "modifier",
 	"sauce", "special", "pad_rt", "pad_rb", "pad_a", "pad_y", "pad_x", "pad_lt", "pad_r3"]
+const BITS := {
+	"shoot": 1 << 0, "pass": 1 << 1, "flip": 1 << 2, "hustle": 1 << 3,
+	"brake": 1 << 4, "vision": 1 << 5, "guard": 1 << 6, "modifier": 1 << 7,
+	"sauce": 1 << 8, "special": 1 << 9, "pad_rt": 1 << 10, "pad_rb": 1 << 11,
+	"pad_a": 1 << 12, "pad_y": 1 << 13, "pad_x": 1 << 14, "pad_lt": 1 << 15,
+	"pad_r3": 1 << 16,
+}
 ## The most frames ever held back to ride out a wobbly connection.
 const DEEPEST := 6
 
@@ -34,8 +41,7 @@ var _calm := 0
 
 
 static func bit(action: String) -> int:
-	var at := BUTTONS.find(action)
-	return 0 if at < 0 else 1 << at
+	return int(BITS.get(action, 0))
 
 
 func held(action: String) -> bool:

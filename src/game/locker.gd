@@ -180,7 +180,8 @@ func load_file() -> bool:
 	if file.has_section("controls"):
 		for key: String in file.get_section_keys("controls"):
 			moved[key] = file.get_value("controls", key)
-	controls.from_dict(moved)
+	controls.from_dict(moved, pro)
+	pro = controls.skill_stick()
 	for slot in SLOTS:
 		var section := "player%d" % (slot + 1)
 		if not file.has_section(section):

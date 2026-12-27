@@ -42,8 +42,12 @@ var return_time := 0.0
 var cut_time := 0.0
 var queued := ""
 var queue_time := 0.0
+## Remaining fraction AFTER contact. The separate swing clock ends at contact.
 var shot_follow := 0.0
+var shot_contact := Vector3.ZERO
+var shot_angle := 0.0
 var shot_side := 1.0
+var curl_load := 0.0
 var slap_swing := 0.0
 var slap_peak := 0.0
 var pass_kind := -1
@@ -71,6 +75,7 @@ func reset_input() -> void:
 	defend = Vector2.ZERO
 	pass_held = false
 	pass_load = 0.0
+	curl_load = 0.0
 	queued = ""
 	queue_time = 0.0
 
@@ -93,6 +98,8 @@ func reset() -> void:
 	note_time = 0.0
 	note = ""
 	shot_follow = 0.0
+	shot_contact = Vector3.ZERO
+	shot_angle = 0.0
 	shot_side = 1.0
 	slap_swing = 0.0
 	slap_peak = 0.0
@@ -150,10 +157,13 @@ func tick(s: Skater, dt: float) -> void:
 	bump = maxf(0, bump - dt)
 	bumped = maxf(0, bumped - dt)
 	brace = maxf(0, brace - dt)
-	shot_follow = maxf(0, shot_follow - dt * 3.1)
-	slap_swing = maxf(0, slap_swing - dt * 3.1)
-	if slap_swing <= 0.0:
-		slap_peak = 0.0
+	if shot_follow > 0.0:
+		var duration := 0.40
+		match shot:
+			"SLAP", "ONE-TIMER", "CANNON": duration = 0.50
+			"SNAP": duration = 0.31
+			"FLIP": duration = 0.34
+		shot_follow = maxf(0, shot_follow - dt / duration)
 	pass_follow = maxf(0, pass_follow - dt * 4.0)
 	catch_recoil = maxf(0, catch_recoil - dt * 6.0)
 	cut_time = maxf(0, cut_time - dt)

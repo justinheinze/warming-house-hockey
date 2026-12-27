@@ -4,6 +4,8 @@ extends Node
 ## for the actual receiver, so a defender's poke never turns into a shot.
 signal switch_requested
 
+var _saucer_held := false
+var _saucer_load := 0.0
 var _stick_charge := false
 var _neutral_time := 0.0
 var _flick_ready := true
@@ -28,6 +30,8 @@ func _ready() -> void:
 
 
 func reset_buttons() -> void:
+	_saucer_held = false
+	_saucer_load = 0.0
 	_stick_charge = false
 	_neutral_time = 0.0
 	_flick_ready = true
@@ -90,7 +94,7 @@ func _physics_process(dt: float) -> void:
 	skater.intent_brake = held("brake") and not deke_mod
 	skater.intent_look = Vector2.ZERO
 	skill.vision = held("vision")
-	skill.protect = has_puck and not deke_mod and (held("guard") or (pro and held("pad_a")))
+	skill.protect = has_puck and not deke_mod and held("guard")
 	skill.blocking = not has_puck and (held("guard") or (pro and (held("pad_y") or (mod and not hit("shoot")))))
 	if Engine.get_physics_frames() == skater.control_frame:
 		return
@@ -98,6 +102,12 @@ func _physics_process(dt: float) -> void:
 	if _wait_neutral:
 		_wait_neutral = stick.length() > 0.3
 		stick = Vector2.ZERO
+	if skater.striking():
+		skater.stick_input = 0.0
+		return
+	if pro and has_puck and not deke_mod and held("hustle") and absf(stick.x) > 0.48:
+		skill.protect = true
+		skater.intent_hustle = false
 	skater.stick_input = stick.x if has_puck and not deke_mod else 0.0
 	# EA NHL Defensive Skill Stick: hold RB + aim RS on defense to sweep the stick blade.
 	skill.dss = not has_puck and pro and held("pad_rb") and not skill.blocking
@@ -133,6 +143,8 @@ func _physics_process(dt: float) -> void:
 		return
 
 	if hit("modifier") and (has_puck or not pro):
+		_saucer_held = false
+		_saucer_load = 0.0
 		skater.cancel_charge()
 		skill.pass_held = false
 		skill.pass_load = 0.0
@@ -159,7 +171,10 @@ func _physics_process(dt: float) -> void:
 
 	# --------------------------------------------------------- WITHOUT PUCK --
 	if not has_puck:
+		_saucer_held = false
+		_saucer_load = 0.0
 		_curl_load = 0.0
+		skill.curl_load = 0.0
 		var incoming := skater._free_puck != null and skater._free_puck.pass_target == skater
 		if incoming and (shoot_press or pass_press or stick.y > 0.55):
 			var want_shot := shoot_press or stick.y > 0.55
@@ -184,20 +199,22 @@ func _physics_process(dt: float) -> void:
 			# EA NHL Skill Stick: R3 delivers a quick net-front shove.
 			var shove_dir := skater.intent_move if skater.intent_move.length() > 0.25 else Vector2(skater.facing().x, skater.facing().z)
 			skill.body_check(skater, shove_dir, 0.85)
-		elif pro and not skill.dss and not skill.blocking and stick.length() > 0.62 and _hit_ready:
-			# EA NHL Skill Stick: flicking Right Stick on defense delivers a directional Body Check!
-			_hit_ready = false
-			var aim_2d := BroadcastCamera.ice_direction(stick, direction)
-			skill.body_check(skater, aim_2d, 1.0 + _hit_load * 0.35)
-			_hit_load = 0.0
 		elif hit("brake"):
-			var aim_2d := skater.intent_move if skater.intent_move.length() > 0.25 else Vector2(skater.facing().x, skater.facing().z)
-			skill.body_check(skater, aim_2d, 1.0)
-		# Pull-back check windup on defense (EA NHL shoulder check load).
-		if pro and not skill.dss and stick.y > 0.45 and stick.length() <= 0.62:
-			_hit_load = minf(1.0, _hit_load + dt * 2.4)
+			skill.body_check(skater, skater.intent_move, 1.0)
+		elif pro and not incoming and not skill.dss and not skill.blocking and _hit_ready:
+			# Down winds up the shoulder. Only the upward stroke commits
+			# the hit. The skating stick aims it in either camera view.
+			if stick.y > 0.45:
+				_hit_load = minf(1.0, maxf(0.45, _hit_load + dt * 3.0))
+			elif flick or (_hit_load == 0.0 and absf(stick.x) > 0.68):
+				_hit_ready = false
+				var aim := skater.intent_move if flick else BroadcastCamera.ice_direction(stick, direction)
+				skill.body_check(skater, aim, 1.0 + _hit_load * 0.35 if _hit_load > 0.0 else 0.80)
+				_hit_load = 0.0
+			else:
+				_hit_load = maxf(0.0, _hit_load - dt * 3.0)
 		else:
-			_hit_load = maxf(0.0, _hit_load - dt * 3.0)
+			_hit_load = 0.0
 		return
 
 	# ------------------------------------------------------------ WITH PUCK --
@@ -207,19 +224,36 @@ func _physics_process(dt: float) -> void:
 		_curl_load = minf(0.58, _curl_load + dt * 1.65)
 	elif not flick:
 		_curl_load = maxf(0.0, _curl_load - dt * 2.2)
+	skill.curl_load = clampf(_curl_load / 0.58, 0.0, 1.0) if not skater.is_charging() else 0.0
 
 	if pro and hit("pad_r3"):
 		# EA NHL Skill Stick: R3 (Right Stick Click) performs a Fake Slap Shot!
 		skill.start(skater, SkateSkills.Move.FAKE_SHOT)
 		return
-	if hit("brake"):
-		# EA NHL Reverse Hit / Shoulder Brace when tapping B with the puck.
+	if (pro and hit("pad_a")) or (not pro and hit("brake")):
 		skill.start_brace(skater)
-	if pro and held("pad_rb") and flick:
-		# EA NHL RB + RS Up: Flip / Dump the puck high down the ice.
-		skater.flip_puck()
+	# Wait for bumper release so holding it and flicking up can actually
+	# dump the puck. Passing immediately on press consumed the chord.
+	if pro and hit("pad_rb"):
+		skater.cancel_charge()
+		skill.pass_held = false
+		skill.pass_load = 0.0
+		_saucer_held = true
+		_saucer_load = 0.2
+	if _saucer_held:
+		if flick:
+			_saucer_held = false
+			_saucer_load = 0.0
+			skater.flip_puck()
+		elif not held("pad_rb"):
+			var power := _saucer_load
+			_saucer_held = false
+			_saucer_load = 0.0
+			skater.pass_puck(power, Skater.Pass.SAUCER)
+		else:
+			_saucer_load = minf(0.85, _saucer_load + dt * 1.45)
 		return
-	if hit("sauce") or (pro and hit("pad_rb")):
+	if hit("sauce"):
 		skater.pass_puck(0.2, Skater.Pass.SAUCER)
 		return
 	if pass_press:
@@ -236,12 +270,17 @@ func _physics_process(dt: float) -> void:
 	if hit("flip") or (pro and hit("pad_y")):
 		skater.flip_puck()
 		return
-	# EA NHL Skill Stick Slap Shot: pull Right Stick down to wind up immediately!
-	if stick.y > 0.52 and not skater.is_charging():
-		skater.begin_charge(true)
-		_stick_charge = true
+	# Hold the drawn position until the upward stroke. Sideways drift
+	# during the pull must not turn a loaded slap shot into a backhand.
+	if stick.y > 0.52 and (_stick_charge or not skater.is_charging()):
+		skater.draw_stick(stick.y)
+		_stick_charge = skater.is_charging()
 		_curl_load = 0.0
+	if _stick_charge:
+		skater.stick_input = 0.0
+		skill.protect = false
 	if flick:
+		_hit_ready = false
 		if skater.is_charging():
 			skater.release_shot()
 		elif _curl_load > 0.14:
@@ -252,6 +291,7 @@ func _physics_process(dt: float) -> void:
 			skater.release_shot()
 		_stick_charge = false
 		_curl_load = 0.0
+		skill.curl_load = 0.0
 		return
 	_neutral_time = _neutral_time + dt if _stick_charge and stick.y < 0.35 else 0.0
 	if _neutral_time > 0.26:
@@ -259,7 +299,7 @@ func _physics_process(dt: float) -> void:
 		_stick_charge = false
 	if hit("shoot"):
 		skater.begin_charge(false)
-	if released("shoot"):
+	if released("shoot") and not _stick_charge:
 		skater.release_shot()
 
 

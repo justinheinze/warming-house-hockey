@@ -11,8 +11,8 @@ extends RefCounted
 ## A gamepad is different. What a button does depends on the layout (Classic
 ## or Skill Stick) and on what is happening, so buttons are not given to
 ## controls one by one. Instead two buttons trade places: everything the game
-## asks of "X" is asked of the button the player put there. The sticks, the
-## D-pad, Start and Back stay where they are, and so do the menus, which are
+## asks of "X" is asked of the button the player put there. The two sticks
+## can exchange axes. D-pad, Start and Back stay put, as do menus, which are
 ## always A to choose and B to go back.
 
 ## The keyboard controls that can be moved, in the order the page lists them.
@@ -36,17 +36,27 @@ const BUTTON_NAMES := {"a": "A", "b": "B", "x": "X", "y": "Y", "lb": "LB", "rb":
 const BUTTON_INDEX := {"a": JOY_BUTTON_A, "b": JOY_BUTTON_B, "x": JOY_BUTTON_X, "y": JOY_BUTTON_Y,
 	"lb": JOY_BUTTON_LEFT_SHOULDER, "rb": JOY_BUTTON_RIGHT_SHOULDER, "l3": JOY_BUTTON_LEFT_STICK, "r3": JOY_BUTTON_RIGHT_STICK}
 const TRIGGER_AXIS := {"lt": JOY_AXIS_TRIGGER_LEFT, "rt": JOY_AXIS_TRIGGER_RIGHT}
-## What each button does in play, by layout: Classic first, then EA NHL Skill Stick.
+## Presets route physical controls through the same two gameplay schemes
+## online and offline. Store edits separately so browsing never overwrites them.
+enum Layout { SKILL, CLASSIC, HYBRID, BUMPER, SOUTHPAW, CUSTOM }
+const LAYOUT_NAMES := ["SKILL STICK", "CLASSIC", "HYBRID", "BUMPER", "SOUTHPAW", "CUSTOM"]
+const PRESETS := [
+	{}, {},
+	{"rt": "a", "a": "rt", "x": "b", "b": "x"},
+	{"rt": "rb", "rb": "x", "x": "rt"},
+	{"l3": "r3", "r3": "l3", "lt": "rt", "rt": "lt", "lb": "rb", "rb": "lb"},
+]
+## Classic first, then Skill Stick.
 const ROLES := {
-	"a": ["PASS  •  SWITCH", "PROTECT  •  STICK LIFT"],
-	"b": ["STOP & BUMP", "STOP  •  BRACE"],
+	"a": ["PASS  •  SWITCH", "BRACE  •  STICK LIFT"],
+	"b": ["STOP & BUMP", "STOP  •  CHECK"],
 	"x": ["SHOOT  •  POKE", "SHOOT  •  STICK LIFT"],
 	"y": ["FLIP  •  TUCK", "FLIP  •  BLOCK"],
 	"lb": ["MODIFIER", "DEKE  •  BLOCK"],
 	"rb": ["HUSTLE  •  SAUCER", "SAUCER  •  POKE"],
 	"lt": ["STOP  •  SPECIAL", "VISION  •  SPECIAL"],
 	"rt": ["HUSTLE  •  SPECIAL", "PASS  •  SWITCH"],
-	"l3": ["VISION", "HUSTLE"],
+	"l3": ["VISION", "HUSTLE  •  PROTECT"],
 	"r3": ["PROTECT  •  BLOCK", "FAKE SHOT  •  SHOVE"],
 }
 
@@ -56,8 +66,12 @@ static var live: Controls
 
 ## Keys that are not where the project puts them: control -> physical keycode.
 var keys := {}
-## Buttons that have traded places: the button the game asks for -> the one pressed.
+var layout := Layout.SKILL
+var custom_base := Layout.SKILL
+var custom_swapped := false
+## Logical button -> physical button in the saved custom layout.
 var pad := {}
+var has_custom := false
 
 var _applied := false
 
@@ -166,9 +180,57 @@ func seat_keys(action: String) -> Array[int]:
 	return out
 
 
+func skill_stick() -> bool:
+	return (custom_base if layout == Layout.CUSTOM else layout) != Layout.CLASSIC
+
+
+func cycle(step: int) -> void:
+	var count := LAYOUT_NAMES.size() if has_custom else PRESETS.size()
+	layout = posmod(layout + step, count) as Layout
+
+
+func swapped() -> bool:
+	return custom_swapped if layout == Layout.CUSTOM else layout == Layout.SOUTHPAW
+
+
+func hands() -> String:
+	return "LS" if swapped() else "RS"
+
+
+func _edit_layout() -> void:
+	if layout != Layout.CUSTOM:
+		custom_base = layout
+		custom_swapped = swapped()
+		pad = PRESETS[layout].duplicate()
+		has_custom = true
+		layout = Layout.CUSTOM
+
+
+func swap_sticks() -> void:
+	_edit_layout()
+	custom_swapped = not custom_swapped
+
+
+func reset_pad() -> void:
+	layout = Layout.SKILL
+	custom_base = Layout.SKILL
+	custom_swapped = false
+	has_custom = false
+	pad.clear()
+
+
+func layout_hint() -> String:
+	var skate := "RS" if swapped() else "LS"
+	if skill_stick():
+		return "%s|%s skates, %s shoots/hits. %s passes, %s hustles, %s button-shoots" % [
+			LAYOUT_NAMES[layout], skate, hands(), button_name("rt"), button_name("l3"), button_name("x")]
+	return "%s|%s skates, %s handles the puck. %s shoots, %s passes, %s hustles" % [
+		LAYOUT_NAMES[layout], skate, hands(), button_name("x"), button_name("a"), button_name("rt")]
+
+
 ## The button pressed for what the game calls `id`.
 func button(id: String) -> String:
-	return str(pad.get(id, id))
+	return str(pad.get(id, id) if layout == Layout.CUSTOM else PRESETS[layout].get(id, id))
 
 
 func button_name(id: String) -> String:
@@ -188,6 +250,7 @@ func set_button(id: String, pressed: String) -> String:
 	var mine := button(id)
 	if pressed == mine:
 		return ""
+	_edit_layout()
 	var other := ""
 	for candidate: String in BUTTONS:
 		if button(candidate) == pressed:
@@ -195,6 +258,7 @@ func set_button(id: String, pressed: String) -> String:
 	_seat(id, pressed)
 	if other != "":
 		_seat(other, mine)
+		return "%s moved to %s" % [role(other, skill_stick()).capitalize(), BUTTON_NAMES[mine]]
 	return ""
 
 
@@ -234,12 +298,12 @@ func pad_event(id: String, device := -1) -> InputEvent:
 
 
 func changed() -> bool:
-	return not keys.is_empty() or not pad.is_empty()
+	return not keys.is_empty() or layout != Layout.SKILL or has_custom
 
 
 func reset() -> void:
 	keys.clear()
-	pad.clear()
+	reset_pad()
 
 
 ## Rebuild the game's input map from the project's and these changes. Every
@@ -267,20 +331,32 @@ func apply() -> void:
 			var press := InputEventKey.new()
 			press.physical_keycode = want as Key
 			InputMap.action_add_event(action, press)
-	if pad.is_empty():
-		return
 	for action: StringName in InputMap.get_actions():
 		if str(action).begins_with("ui_"):
 			continue
+		# A Classic action may own both buttons in a swap. Remove its old
+		# bindings first so InputMap cannot discard one as a duplicate.
+		var replacements: Array[InputEvent] = []
 		for event: InputEvent in InputMap.action_get_events(action):
+			if swapped() and event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]:
+				var axis := event.duplicate() as InputEventJoypadMotion
+				axis.axis = (int(axis.axis) ^ 2) as JoyAxis
+				InputMap.action_erase_event(action, event)
+				replacements.append(axis)
+				continue
 			var id := id_of(event)
 			if id != "" and button(id) != id:
 				InputMap.action_erase_event(action, event)
-				InputMap.action_add_event(action, pad_event(id, event.device))
+				replacements.append(pad_event(id, event.device))
+		for binding in replacements:
+			InputMap.action_add_event(action, binding)
 
 
 func to_dict() -> Dictionary:
-	var out := {}
+	var out := {"layout": layout}
+	if has_custom:
+		out["custom_base"] = custom_base
+		out["custom_swapped"] = custom_swapped
 	for action: String in keys:
 		out["key_" + action] = int(keys[action])
 	for id: String in pad:
@@ -288,7 +364,7 @@ func to_dict() -> Dictionary:
 	return out
 
 
-func from_dict(data: Dictionary) -> void:
+func from_dict(data: Dictionary, old_pro := true) -> void:
 	reset()
 	for entry: Array in KEYS:
 		var saved := int(data.get("key_" + entry[0], KEY_NONE))
@@ -307,6 +383,16 @@ func from_dict(data: Dictionary) -> void:
 	# The buttons must still be one each. If they are not, they all go home.
 	var used := {}
 	for id: String in BUTTONS:
-		used[button(id)] = true
-	if used.size() != BUTTONS.size():
-		pad.clear()
+		used[pad.get(id, id)] = true
+	var fallback := Layout.SKILL if old_pro else Layout.CLASSIC
+	var base := int(data.get("custom_base", fallback))
+	var selected := int(data.get("layout", Layout.CUSTOM if not pad.is_empty() else fallback))
+	if used.size() == BUTTONS.size() and base >= 0 and base < PRESETS.size():
+		has_custom = data.has("custom_base") or not pad.is_empty()
+		custom_base = base as Layout
+		custom_swapped = bool(data.get("custom_swapped", false))
+	else:
+		reset_pad()
+	layout = fallback
+	if selected >= 0 and (selected < PRESETS.size() or (selected == Layout.CUSTOM and has_custom)):
+		layout = selected as Layout

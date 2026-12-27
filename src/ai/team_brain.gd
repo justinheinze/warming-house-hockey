@@ -514,7 +514,7 @@ func _receive(skater: Skater, order: Order) -> void:
 
 
 func _carry(skater: Skater, order: Order) -> void:
-	if skater.puck == null:
+	if skater.puck == null or skater.striking():
 		return
 	var pos := skater.global_position
 	var from := puck.global_position

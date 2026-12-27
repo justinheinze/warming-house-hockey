@@ -108,7 +108,13 @@ func run() -> void:
 	for i in 4:
 		await physics_frame
 	check(h.charge > 0.95, "full windup survives crossing neutral")
-	await tap(KEY_I)
+	Input.action_press(pfx + "stick_up")
+	for i in 4:
+		await physics_frame
+	Input.action_release(pfx + "stick_up")
+	check(h.striking() and game.home.shots == 0 and p.carrier == h, "a slap shot stays on the tee until contact")
+	for i in ceili(Skater.DOWNSWING * Engine.physics_ticks_per_second) - 3:
+		await physics_frame
 	check(game.home.shots == 1 and p.carrier == null, "skill shot")
 	p.place(h.get_blade_position())
 	p.attach(h)
