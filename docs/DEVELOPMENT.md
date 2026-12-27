@@ -32,15 +32,15 @@ On a Mac, double-clicking **Play.command** in Finder does the same. The launcher
 
 - **Steam builds** (`./Package.command`): bundles GodotSteam + Steamworks native libraries for **Online Play** (Steam Lobbies + SDR), Achievements, Rich Presence, and Cloud Saves:
   ```
-  build/dist/Warming-House-Hockey-0.18.0-Mac.zip        Apple silicon and Intel
-  build/dist/Warming-House-Hockey-0.18.0-Windows.zip    64-bit Windows 10 and 11
-  build/dist/Warming-House-Hockey-0.18.0-Linux.tar.gz   64-bit Linux and the Steam Deck
+  build/dist/Warming-House-Hockey-0.19.0-Mac.zip        Apple silicon and Intel
+  build/dist/Warming-House-Hockey-0.19.0-Windows.zip    64-bit Windows 10 and 11
+  build/dist/Warming-House-Hockey-0.19.0-Linux.tar.gz   64-bit Linux and the Steam Deck
   ```
 - **Standalone zips** (`./Package.command --standalone`): omits all Steam binaries and tags the build with `standalone` so **Online Play** appears grayed out (`STEAM ONLY`) while all solo modes, **Local Play**, and **LAN Play** work offline:
   ```
-  build/dist/Warming-House-Hockey-0.18.0-Standalone-Mac.zip
-  build/dist/Warming-House-Hockey-0.18.0-Standalone-Windows.zip
-  build/dist/Warming-House-Hockey-0.18.0-Standalone-Linux.tar.gz
+  build/dist/Warming-House-Hockey-0.19.0-Standalone-Mac.zip
+  build/dist/Warming-House-Hockey-0.19.0-Standalone-Windows.zip
+  build/dist/Warming-House-Hockey-0.19.0-Standalone-Linux.tar.gz
   ```
 
 Mac, Windows and Linux copies play together over both Steam and LAN, and everybody needs a copy from the same build.
@@ -197,12 +197,13 @@ shaders/         ice, snow, winter_sky, skate marks, shadows under the blades, r
 art/blender/     skater.blend, head.json and the scripts that build textures and export GLBs
 art/textures/    generated PBR maps for facial skin, hair strands and pro-knit hockey jerseys
 art/models/      skater.glb and spectator.glb (what the game loads)
-audio/           outdoor CC0 hockey Foley WAVs (CREDITS.md), organ/UI cues and build_audio.py,
-                 crowd, organ-sting, countdown, buzzer and chime cues from build_broadcast_audio.py
+audio/           outdoor CC0 hockey Foley WAVs (CREDITS.md), royalty-free Clubhouse
+                 music tracks in audio/music/, stadium organ fanfares, arena horn,
+                 and studio broadcast cues from build_cues.swift
 audio/announcer/ manifest.json (every line the announcers can say) and the rendered clips
 ```
 
-The rink, goals, spectators and everything on the banks of the six ponds are built in Godot. Outdoor hockey Foley, ice, wood-box, snowbank, skate, wind, crowd and horn effects are curated CC0 recordings documented in `audio/CREDITS.md`; `organ.wav`, `tick.wav` and `power.wav` come from `audio/build_audio.py`. The loop settings live in the WAV import files, and Settings volume sliders (`ON-ICE SFX`, `LAKE AMBIENCE`, `CLUBHOUSE MUSIC`, `ANNOUNCERS`) and gamepad layout save alongside locker settings.
+The rink, goals, spectators and everything on the banks of the six ponds are built in Godot. Outdoor hockey Foley, ice, wood-box, snowbank, skate, wind, crowd and arena horn effects are curated CC0 recordings, the Clubhouse soundtrack is CC BY 4.0 (Kevin MacLeod), and the stadium organ fanfares are CC BY 3.0 (`jobro`), all documented in `audio/CREDITS.md`; short musical broadcast/UI cues come from `audio/build_cues.swift`. The loop settings live in the WAV import files, and Settings volume sliders (`ON-ICE SFX`, `LAKE AMBIENCE`, `CLUBHOUSE MUSIC`, `ANNOUNCERS`) and gamepad layout save alongside locker settings.
 
 Large binary files (`.blend`, `.glb`, `.png`, audio and others listed in `.gitattributes`) are stored with Git LFS.
 

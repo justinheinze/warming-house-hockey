@@ -32,7 +32,7 @@ enum Msg { HELLO, WELCOME, REFUSE, LOBBY, SEAT, START, END, TO_LOBBY, EVENTS, IN
 ## Things that happen once and can't be read off a snapshot.
 enum Fx { SOUND, BANNER, TOAST, HIDE_BANNER, BURST, RING, FLASH, SHAKE, NOTE, GOAL, SHOT, RUMBLE, PAUSE, REC, DRESS }
 
-const VERSION := 1
+const VERSION := 2
 const PORT := 24642
 const BEACON_PORT := 24641
 const SEATS := 4

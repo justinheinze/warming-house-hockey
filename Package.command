@@ -101,6 +101,7 @@ codesign --verify --deep --strict "$app" || { echo 'The Mac app is not signed pr
 cp "$note" "$mac/READ ME FIRST.txt"
 cp art/fonts/OFL.txt "$mac/Barlow License.txt"
 cp art/fonts/archivo/OFL.txt "$mac/Archivo License.txt"
+cp audio/CREDITS.md "$mac/Audio Credits.txt"
 ditto -c -k --keepParent "$mac" "$out/Warming-House-Hockey-$version$suffix-Mac.zip" || exit 1
 
 echo 'Building the Windows program…'
@@ -113,8 +114,9 @@ fi
 cp 'packaging/READ ME FIRST (Windows).txt' "$win/READ ME FIRST.txt"
 cp art/fonts/OFL.txt "$win/Barlow License.txt"
 cp art/fonts/archivo/OFL.txt "$win/Archivo License.txt"
+cp audio/CREDITS.md "$win/Audio Credits.txt"
 # Windows wants CRLF line ends in a text file.
-perl -pi -e 's/\r?\n/\r\n/' "$win/READ ME FIRST.txt"
+perl -pi -e 's/\r?\n/\r\n/' "$win/READ ME FIRST.txt" "$win/Audio Credits.txt"
 (cd "$out" && zip -r -X -q "Warming-House-Hockey-$version$suffix-Windows.zip" "$name (Windows)") || exit 1
 
 if [[ -f "$templates/linux_release.x86_64" ]]; then
@@ -130,6 +132,7 @@ if [[ -f "$templates/linux_release.x86_64" ]]; then
   cp 'packaging/READ ME FIRST (Linux).txt' "$linux/READ ME FIRST.txt"
   cp art/fonts/OFL.txt "$linux/Barlow License.txt"
   cp art/fonts/archivo/OFL.txt "$linux/Archivo License.txt"
+  cp audio/CREDITS.md "$linux/Audio Credits.txt"
   # A tar keeps the program's permission to run, and Linux unpacks one
   # without help. The Mac's own extras are left out of it, and so is the
   # name of whoever built it.
