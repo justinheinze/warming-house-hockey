@@ -36,18 +36,18 @@ const BUTTON_NAMES := {"a": "A", "b": "B", "x": "X", "y": "Y", "lb": "LB", "rb":
 const BUTTON_INDEX := {"a": JOY_BUTTON_A, "b": JOY_BUTTON_B, "x": JOY_BUTTON_X, "y": JOY_BUTTON_Y,
 	"lb": JOY_BUTTON_LEFT_SHOULDER, "rb": JOY_BUTTON_RIGHT_SHOULDER, "l3": JOY_BUTTON_LEFT_STICK, "r3": JOY_BUTTON_RIGHT_STICK}
 const TRIGGER_AXIS := {"lt": JOY_AXIS_TRIGGER_LEFT, "rt": JOY_AXIS_TRIGGER_RIGHT}
-## What each button does in play, by layout: Classic first, then Skill Stick.
+## What each button does in play, by layout: Classic first, then EA NHL Skill Stick.
 const ROLES := {
-	"a": ["PASS  •  SWITCH", "SWITCH  •  PROTECT"],
-	"b": ["STOP & BUMP", "STOP & BUMP"],
+	"a": ["PASS  •  SWITCH", "PROTECT  •  STICK LIFT"],
+	"b": ["STOP & BUMP", "STOP  •  BRACE"],
 	"x": ["SHOOT  •  POKE", "SHOOT  •  STICK LIFT"],
-	"y": ["FLIP  •  TUCK", "BLOCK  •  TUCK"],
-	"lb": ["MODIFIER", "MODIFIER"],
-	"rb": ["HUSTLE  •  SAUCER", "POKE  •  SAUCER"],
+	"y": ["FLIP  •  TUCK", "FLIP  •  BLOCK"],
+	"lb": ["MODIFIER", "DEKE  •  BLOCK"],
+	"rb": ["HUSTLE  •  SAUCER", "SAUCER  •  POKE"],
 	"lt": ["STOP  •  SPECIAL", "VISION  •  SPECIAL"],
-	"rt": ["HUSTLE  •  SPECIAL", "PASS  •  SPECIAL"],
+	"rt": ["HUSTLE  •  SPECIAL", "PASS  •  SWITCH"],
 	"l3": ["VISION", "HUSTLE"],
-	"r3": ["PROTECT  •  BLOCK", "NOT USED"],
+	"r3": ["PROTECT  •  BLOCK", "FAKE SHOT  •  SHOVE"],
 }
 
 ## The controls in use, for the code that binds each player's inputs and

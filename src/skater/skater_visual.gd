@@ -263,12 +263,16 @@ var _gaze_down := 0.0
 var _body_tilt := 0.0
 var _handling := 0.0
 var _load := 0.0
+var _slap_wind := 0.0    ## 0..1 high slap-shot / one-timer / fake-shot backswing
 var _finish := 0.0
 var _pass_load := 0.0
 var _pass_follow := 0.0
 var _catch := 0.0
 var _protect := 0.0
 var _poke := 0.0
+var _dss := 0.0          ## 0..1 active Defensive Skill Stick one-handed sweep
+var _mohawk := 0.0       ## -1..+1 open-hip NHL mohawk carving
+var _brace := 0.0        ## 0..1 reverse-hit shoulder brace
 var _bump := 0.0
 var _bumped := 0.0
 var _lift := 0.0
@@ -374,12 +378,16 @@ func _process(dt: float) -> void:
 		_power = 0
 		_handling = 0
 		_load = 0
+		_slap_wind = 0
 		_finish = 0
 		_pass_load = 0
 		_pass_follow = 0
 		_catch = 0
 		_protect = 0
 		_poke = 0
+		_dss = 0
+		_mohawk = 0
+		_brace = 0
 		_bump = 0
 		_bumped = 0
 		_lift = 0
@@ -468,6 +476,7 @@ func _process(dt: float) -> void:
 	var cross_target := skill.crossover if absf(skill.crossover) > absf(carve) else carve
 	_cross_step = lerpf(_cross_step, cross_target, easy)
 	_back = lerpf(_back, skill.backstride, easy)
+	_mohawk = lerpf(_mohawk, skill.mohawk, quick)
 	_handling = lerpf(_handling, skater.deke, 1.0 - exp(-25.0 * dt))
 
 	# Fake shot sells an early big wind-up then aborts cleanly back to the ice.
@@ -476,14 +485,35 @@ func _process(dt: float) -> void:
 	if move == SkateSkills.Move.FAKE_SHOT:
 		fake_shot_load = smoothstep(0.0, 0.42, prog) * (1.0 - smoothstep(0.56, 0.84, prog))
 		fake_shot_abort = smoothstep(0.54, 0.78, prog) * (1.0 - smoothstep(0.84, 1.0, prog))
-	_load = lerpf(_load, maxf(skater.charge, fake_shot_load), quick)
+	var charging_bh := skater.is_charging() and skater.deke * skater.stick_side < -0.35
+	var one_timer_ready := skater.puck == null and skill.queued == "shot" \
+		and skater._free_puck != null and skater._free_puck.pass_target == skater
+	var want_slap := 0.0
+	if one_timer_ready:
+		want_slap = 0.92
+	elif move == SkateSkills.Move.FAKE_SHOT:
+		want_slap = fake_shot_load * 0.95
+	elif skater.is_charging() and not charging_bh:
+		if skater.slap_wind:
+			want_slap = clampf(0.45 + 0.55 * skater.charge, 0.0, 1.0)
+		else:
+			want_slap = smoothstep(0.38, 0.92, skater.charge)
+	_load = lerpf(_load, maxf(skater.charge, maxf(fake_shot_load, 0.85 if one_timer_ready else 0.0)), quick)
+	# Snap _slap_wind down immediately once the slap downswing begins so windup never fights the swing.
+	var slap_rate := 40.0 if skill.slap_swing > 0.01 else (16.0 if want_slap > _slap_wind else 14.0)
+	_slap_wind = lerpf(_slap_wind, 0.0 if skill.slap_swing > 0.01 else want_slap, 1.0 - exp(-slap_rate * dt))
 	_finish = lerpf(_finish, skill.shot_follow, 1.0 - exp(-21.0 * dt))
 	_pass_load = lerpf(_pass_load, skill.pass_load if skill.pass_held else 0.0, quick)
 	_pass_follow = lerpf(_pass_follow, skill.pass_follow, snappy)
 	_catch = lerpf(_catch, skill.catch_recoil, snappy)
 	_protect = lerpf(_protect, float(skill.protect and skater.puck != null), quick)
 	_poke = lerpf(_poke, smoothstep(0.0, 0.14, skater._poke_time) if skater.puck == null else 0.0, snappy)
-	var bump_target := sin(PI * clampf(skill.bump / 0.25, 0.0, 1.0)) if skill.bump > 0.0 else 0.0
+	_dss = lerpf(_dss, float(skill.dss and skater.puck == null), quick)
+	_brace = lerpf(_brace, smoothstep(0.0, 0.18, skill.brace) if skater.puck != null else 0.0, snappy)
+	var bump_target := maxf(
+		sin(PI * clampf(skill.bump / 0.25, 0.0, 1.0)) if skill.bump > 0.0 else 0.0,
+		smoothstep(0.0, 0.20, skill.check_lunge) * 0.92
+	)
 	_bump = lerpf(_bump, bump_target, snappy)
 	_bumped = lerpf(_bumped, clampf(skill.bumped / 0.28, 0.0, 1.0), snappy)
 	var lift_target := sin(PI * clampf(skill.lift / 0.28, 0.0, 1.0)) if skill.lift > 0.0 else 0.0
@@ -554,8 +584,14 @@ func _process(dt: float) -> void:
 
 	# Shot profile metrics (only affect pose when _finish or _load > 0).
 	var shot_prof := _shot_profile(skill.shot, skill.shot_side)
-	var charging_bh := skater.is_charging() and skater.deke * skater.stick_side < -0.35
 	var coil_sign := -stick_x if charging_bh else stick_x
+	# Explicit slap shot / one-timer swing decomposition:
+	# u = 0..0.26 rapid downswing whip through ice tee, 0.26..1.0 explosive high follow-through.
+	var slap_active := skill.slap_swing > 0.005
+	var slap_u := 1.0 - skill.slap_swing if slap_active else 0.0
+	var slap_down := (1.0 - smoothstep(0.0, 0.28, slap_u)) if slap_active else 0.0
+	var slap_thru := smoothstep(0.20, 0.56, slap_u) * (1.0 - smoothstep(0.76, 1.0, slap_u)) if slap_active else 0.0
+	var slap_coil := maxf(_slap_wind, slap_down * maxf(skill.slap_peak, 0.75))
 
 	# Local direction of body contact for directional hitting & recoil.
 	var local_hit := Vector3(skill.bump_dir.x, 0.0, skill.bump_dir.y).rotated(Vector3.UP, -rotation.y)
@@ -569,10 +605,10 @@ func _process(dt: float) -> void:
 	# Compress after touchdown and rise as the knee opens into the push.
 	var compression := cos(2.0 * TAU * (cycle - 0.13)) * _drive
 	hip_y -= 0.039 * compression + 0.022 * absf(_cross_step) * _drive
-	hip_y -= 0.15 * _stop + 0.055 * _load + 0.185 * _block_pose + 0.05 * _back
-	hip_y -= 0.11 * absf(_edge) + 0.04 * _pass_load + 0.03 * _catch + 0.085 * _protect
+	hip_y -= 0.15 * _stop + 0.055 * _load + 0.055 * slap_coil + 0.185 * _block_pose + 0.05 * _back + 0.05 * absf(_mohawk)
+	hip_y -= 0.11 * absf(_edge) + 0.04 * _pass_load + 0.03 * _catch + 0.085 * _protect + 0.11 * _brace
 	hip_y -= 0.06 * fake + 0.075 * toe_drag + 0.115 * thru_legs + 0.075 * spin_arc + 0.055 * loose_arc + 0.075 * tuck_arc + 0.055 * kick_arc + 0.055 * fake_shot_abort
-	hip_y -= 0.065 * _poke + 0.095 * _bump + 0.04 * _bumped - 0.025 * _lift
+	hip_y -= 0.065 * _poke + 0.045 * _dss + 0.105 * _bump + 0.04 * _bumped - 0.025 * _lift
 	hip_y -= 0.22 * _fall_pushup
 	if _cheer > 0.0:
 		if celly == 1:
@@ -591,51 +627,51 @@ func _process(dt: float) -> void:
 	var rush_turn := maxf(0.0, stick_x * _edge) * _rush_fore
 	hips.x -= stick_x * RUSH_TURN_HIPS * rush_turn
 	# Weight shift on shots, passes, dekes, pokes, and physical hits.
-	hips.x += coil_sign * 0.055 * _load - stick_x * float(shot_prof["side"]) * 0.085 * _finish
-	hips.z += float(shot_prof["lunge"]) * _finish - 0.035 * _load + 0.055 * _pass_follow + 0.14 * _poke - 0.035 * _catch
+	hips.x += coil_sign * (0.055 * _load + 0.065 * slap_coil) - stick_x * float(shot_prof["side"]) * (0.085 * _finish + 0.045 * slap_thru)
+	hips.z += float(shot_prof["lunge"]) * _finish + 0.055 * slap_thru - 0.035 * _load - 0.03 * slap_coil + 0.055 * _pass_follow + 0.14 * _poke + 0.06 * _dss - 0.035 * _catch
 	hips.x += skill.side * (0.15 * fake - 0.11 * toe_drag - 0.15 * loose_arc - 0.14 * tuck_arc + 0.09 * kick_arc) - 0.06 * _handling * (1.0 - _finish)
 	hips.x += -signf(skater.deke) * 0.08 * _protect if absf(skater.deke) > 0.1 else stick_x * 0.06 * _protect
-	hips += local_hit * (0.12 * _bump + 0.13 * _bumped)
+	hips += local_hit * (0.14 * _bump + 0.13 * _bumped)
 	if _fall_sprawl > 0.0:
 		hips = hips.lerp(Vector3(0.0, 0.86, 0.0), _fall_sprawl)
 	_lean.position = hips
 
-	var pelvis := _hip_turn + _stop_turn * 0.75
-	pelvis += -stick_x * 0.24 * _protect + skill.side * (0.16 * thru_legs + 0.22 * spin_arc)
+	var pelvis := _hip_turn + _stop_turn * 0.75 + stick_x * (0.28 * slap_coil - 0.18 * slap_thru)
+	pelvis += -stick_x * 0.24 * _protect + skill.side * (0.16 * thru_legs + 0.22 * spin_arc) - stick_x * 0.22 * _brace
 	pelvis *= (1.0 - _fall_sprawl)
 	_lean.rotation = Vector3(0, pelvis - 0.16 * weight - 0.10 * _coast, -0.055 * weight)
 
 	# --------------------------------------------------------- torso & head --
 	# A slow breath lifts the collar on the turntable and between strides.
 	var breath := sin(_breath_phase) * (1.0 - _drive)
-	var pitch := lerpf(0.36, 0.56 + 0.115 * _power, _drive) + 0.15 * _load + _body_tilt - 0.014 * breath
+	var pitch := lerpf(0.36, 0.56 + 0.115 * _power, _drive) + 0.14 * _load + 0.09 * slap_coil - 0.06 * slap_thru + _body_tilt - 0.014 * breath
 	pitch -= EASE_STRAIGHTEN * _ease
 	pitch += 0.034 * compression - 0.015 * absf(_coast)
 	pitch += 0.05 * minf(speed / 9.0, 1.0) + 0.06 * _stop - 0.14 * _back
 	pitch -= RUSH_TURN_UPRIGHT * rush_turn
-	pitch += 0.05 * _pass_load + 0.06 * _catch + 0.12 * _protect + 0.24 * _poke + 0.25 * _bump
+	pitch += 0.05 * _pass_load + 0.06 * _catch + 0.12 * _protect + 0.18 * _brace + 0.24 * _poke + 0.14 * _dss + 0.28 * _bump
 	pitch += -0.10 * _lift - 0.08 * _stick_lock + 0.07 * _pass_follow * (1.0 if skill.pass_kind != Skater.Pass.SAUCER else -0.4)
 	pitch += -0.06 * toe_drag + 0.06 * thru_legs + 0.12 * spin_arc + 0.18 * tuck_arc + 0.12 * loose_arc + 0.10 * fake_shot_abort
 	# Directional body-bump recoil: hit from front snaps chest back, hit from behind pitches forward.
 	pitch += local_hit.z * 0.44 * _bumped
 
 	# Chest twist counters the hips and rotates cleanly with shots, passes, dekes and contact.
-	var twist: float = stick_x * (-0.17 * (1.0 - _finish) + 0.42 * _load * (1.0 if not charging_bh else -0.65) - float(shot_prof["twist"]) * _finish) * (1.0 - 0.6 * _one_hand)
+	var twist: float = stick_x * (-0.17 * (1.0 - _finish) + 0.40 * _load * (1.0 if not charging_bh else -0.65) + 0.48 * slap_coil - float(shot_prof["twist"]) * _finish - 0.24 * slap_thru) * (1.0 - 0.6 * _one_hand)
 	twist += -0.42 * _handling * (1.0 - _finish) + pump * (0.276 + 0.14 * _one_hand - (STRIDE_TWIST_CUT * _stick_out + RUSH_TWIST_CUT * _rush) * (1.0 - _one_hand))
-	twist += stick_x * (0.24 * _pass_load - 0.30 * _pass_follow - 0.32 * _poke + 0.24 * _stick_lock)
+	twist += stick_x * (0.24 * _pass_load - 0.30 * _pass_follow - 0.32 * _poke - 0.18 * _dss + 0.24 * _stick_lock)
 	twist -= stick_x * (RUSH_OPEN * _rush_fore + RUSH_TURN_OPEN * rush_turn)
 	twist += skill.side * (0.40 * fake - 0.38 * toe_drag + 0.48 * thru_legs + 0.42 * spin_arc - 0.44 * tuck_arc - 0.22 * kick_arc)
-	twist += -stick_x * 0.42 * _protect * (1.0 - 0.65 * clampf(-skater.deke * skater.stick_side, 0.0, 1.0))
+	twist += -stick_x * (0.42 * _protect * (1.0 - 0.65 * clampf(-skater.deke * skater.stick_side, 0.0, 1.0)) + 0.38 * _brace)
 	var hit_side := -signf(local_hit.x) if absf(local_hit.x) > 0.2 else stick_x
-	twist += hit_side * 0.32 * _bump + local_hit.x * 0.26 * _bumped
+	twist += hit_side * 0.36 * _bump + local_hit.x * 0.26 * _bumped
 
-	var roll := -_edge * 0.78 - stick_x * 0.09 * (1.0 - _one_hand) - weight * 0.046 - 0.012 * shift
-	roll += -_cross_step * 0.14 * _drive - stick_x * float(shot_prof["side"]) * 0.13 * _finish
+	var roll := -_edge * 0.82 - stick_x * 0.09 * (1.0 - _one_hand) - weight * 0.046 - 0.012 * shift
+	roll += -_cross_step * 0.15 * _drive - stick_x * (0.14 * slap_coil + float(shot_prof["side"]) * (0.13 * _finish + 0.06 * slap_thru))
 	roll += skill.side * (0.28 * fake - 0.16 * toe_drag + 0.22 * loose_arc - 0.20 * tuck_arc + 0.18 * kick_arc)
-	roll += hit_side * 0.46 * _bump - local_hit.x * 0.42 * _bumped
+	roll += hit_side * 0.50 * _bump + stick_x * 0.34 * _brace - local_hit.x * 0.42 * _bumped
 
 	# Goal celebration upper body accents.
-	var head_pitch_add := -0.17 * _finish + 0.14 * _load
+	var head_pitch_add := -0.17 * _finish + 0.16 * _load + 0.10 * slap_coil
 	var head_yaw_add := skill.side * 0.34 * fake
 	if skater.frozen and _cheer <= 0.01 and _fall_sprawl <= 0.01:
 		# Subtle living head glance on the locker-room turntable.
@@ -864,7 +900,7 @@ func _update_ring(skill: SkateSkills) -> void:
 func _shot_profile(kind: String, shot_side: float) -> Dictionary:
 	match kind:
 		"SLAP", "ONE-TIMER", "CANNON":
-			return {"y": 0.56, "x": 0.48, "z": 0.42, "twist": 0.66 * shot_side, "lunge": 0.10, "back_lift": 0.08, "side": shot_side}
+			return {"y": 0.92, "x": 0.56, "z": 0.46, "twist": 0.76 * shot_side, "lunge": 0.12, "back_lift": 0.14, "side": shot_side}
 		"SNAP":
 			return {"y": 0.34, "x": 0.38, "z": 0.24, "twist": 0.46 * shot_side, "lunge": 0.05, "back_lift": 0.0, "side": shot_side}
 		"BACKHAND":
@@ -931,8 +967,8 @@ func _pose_leg(i: int, dt: float, cycle: float, heading: float, travel_dir: Vect
 	extend *= 1.0 - _back
 	toe_flex *= (1.0 - _back) * _drive
 
-	# Two-foot glide stance widened for blocks, stops, through-the-legs, protect, hits, and salutes.
-	var stance_w := 0.20 + 0.20 * _block_pose + 0.09 * _stop + 0.10 * _protect + 0.09 * _bump
+	# Two-foot glide stance widened for blocks, stops, slap shots, through-the-legs, protect, hits, and salutes.
+	var stance_w := 0.20 + 0.20 * _block_pose + 0.09 * _stop + 0.10 * _protect + 0.09 * _bump + 0.08 * _slap_wind + 0.08 * absf(_mohawk) + 0.09 * _brace
 	if skill.move == SkateSkills.Move.LEGS:
 		stance_w += 0.16 * arc
 	elif skill.move == SkateSkills.Move.SPIN:
@@ -956,19 +992,25 @@ func _pose_leg(i: int, dt: float, cycle: float, heading: float, travel_dir: Vect
 	elif skill.move == SkateSkills.Move.TUCK and side == skill.side:
 		spot.y -= 0.18 * arc
 		lift += 0.065 * arc
-	# Heavy slapshot / one-timer lifts the trailing back skate slightly on follow-through.
+	# Heavy slapshot / one-timer plants front skate forward and lifts trailing back skate on follow-through.
 	var is_back_skate := (side * stick_x * float(shot_prof["side"])) > 0.0
 	if is_back_skate and float(shot_prof["back_lift"]) > 0.0 and _finish > 0.05:
-		spot.y -= 0.16 * _finish
+		spot.y -= 0.20 * _finish
 		lift += float(shot_prof["back_lift"]) * _finish
-		extra_pitch += 0.35 * _finish
-	# Poke check plants front skate forward and trails the back skate.
-	if _poke > 0.01:
+		extra_pitch += 0.42 * _finish
+	elif not is_back_skate and float(shot_prof["back_lift"]) > 0.0 and _finish > 0.05:
+		spot.y += 0.14 * _finish
+	# Open-hip NHL mohawk carving: open the leading skate outward into a 10-and-2 glide.
+	if absf(_mohawk) > 0.05 and side * _mohawk < 0.0:
+		extra_yaw += side * 0.52 * absf(_mohawk)
+	# Poke check / Defensive Skill Stick plants front skate forward and trails the back skate.
+	var lunge_stick := maxf(_poke, _dss * 0.45)
+	if lunge_stick > 0.01:
 		var lead := -stick_x
 		if side == lead:
-			spot.y += 0.16 * _poke
+			spot.y += 0.16 * lunge_stick
 		else:
-			spot.y -= 0.18 * _poke
+			spot.y -= 0.18 * lunge_stick
 			lift += 0.03 * _poke
 
 	# Goal celebrations footwork.
@@ -1070,12 +1112,12 @@ func _update_stick_and_arms(dt: float, stick_x: float, weight: float, speed: flo
 	var skill := skater.skills
 	var carrying := skater.puck != null
 	# Striding hard with nothing else for the stick to do, it is carried out in front.
-	var quiet := not skater.is_charging() and not skater.frozen \
-		and skater._poke_time <= 0.0 and not skill.blocking and not skill.vision \
+	var quiet := not skater.is_charging() and not skater.frozen and _slap_wind < 0.02 and skill.slap_swing < 0.01 \
+		and skater._poke_time <= 0.0 and not skill.blocking and not skill.vision and not skill.dss \
 		and skill.defend.length() < 0.3 and skill.lift <= 0.0 and skill.stick_lock <= 0.0 \
 		and _cheer < 0.01 and skater.down <= 0.0
 	var free := quiet and not carrying
-	var busy := maxf(maxf(_load, _finish), maxf(_pass_load, maxf(_pass_follow, _catch)))
+	var busy := maxf(maxf(_load, maxf(_slap_wind, _finish)), maxf(_pass_load, maxf(_pass_follow, _catch)))
 	var hard := (1.0 - smoothstep(0.05, 0.4, busy)) * smoothstep(0.25, 0.85, _drive) * (1.0 - _back)
 	_stick_out = lerpf(_stick_out, float(free) * hard, 1.0 - exp(-12.0 * dt))
 	var with_puck := quiet and carrying and skill.move == SkateSkills.Move.NONE
@@ -1096,23 +1138,6 @@ func _update_stick_and_arms(dt: float, stick_x: float, weight: float, speed: flo
 	if skill.move == SkateSkills.Move.KICK:
 		target = target.lerp(Vector3(skill.side * 0.52, 0, 1.08), sin(PI * skill.progress))
 
-	# Distinct shot wind-up, follow-through, pass sweep, saucer scoop, catch give, poke & stick lift.
-	var charging_bh := skater.is_charging() and skater.deke * skater.stick_side < -0.35
-	var slap := 0.0 if charging_bh else smoothstep(0.55, 1.0, _load)
-	var is_slap := skill.shot in ["SLAP", "ONE-TIMER", "CANNON"]
-	var is_saucer := skill.pass_kind == Skater.Pass.SAUCER
-	var pass_y := (0.28 if is_saucer else 0.08) * _pass_follow
-	var shot_y := _finish * float(shot_prof["y"]) + slap * 0.46
-	var lift_y := maxf(_lift * 0.85, _stick_lock * 1.15)
-	target.y = maxf(lift_y, maxf(shot_y, pass_y))
-	target.x += stick_x * (0.22 * slap - _finish * float(shot_prof["x"]) * float(shot_prof["side"]))
-	target.x += stick_x * (0.09 * _pass_load - 0.22 * _pass_follow - 0.26 * _stick_lock)
-	target.z += -0.14 * slap + float(shot_prof["z"]) * _finish - 0.16 * _pass_load + 0.30 * _pass_follow
-	target.z += -0.14 * _catch + 0.22 * _poke + 0.14 * _lift
-	# Stay tight to a carried puck, without ever snapping onto it.
-	var blade_rate := 48.0 if carrying else (40.0 if _finish > 0.15 else 21.0)
-	_blade_pos = _blade_pos.lerp(target, 1.0 - exp(-blade_rate * dt))
-
 	var hips := _lean.position
 	var body := _lean.transform * _upper.transform
 	var reach := stick_x * weight * _one_hand
@@ -1120,22 +1145,96 @@ func _update_stick_and_arms(dt: float, stick_x: float, weight: float, speed: flo
 	var top_shoulder := body * Vector3(-stick_x * _shoulder_width, SHOULDER_UP + 0.014 * reach, roll)
 	var low_shoulder := body * Vector3(stick_x * _shoulder_width, SHOULDER_UP - 0.014 * reach, -roll)
 
+	# Distinct shot wind-up, slap-shot high backswing + spherical downswing whip,
+	# follow-through, pass sweep, saucer scoop, catch give, poke & stick lift.
+	var charging_bh := skater.is_charging() and skater.deke * skater.stick_side < -0.35
+	var slap := _slap_wind
+	var is_slap := skill.shot in ["SLAP", "ONE-TIMER", "CANNON"]
+	var is_saucer := skill.pass_kind == Skater.Pass.SAUCER
+	var pass_y := (0.28 if is_saucer else 0.08) * _pass_follow
+	var lift_y := maxf(_lift * 0.85, _stick_lock * 1.15)
+	var slap_u := 1.0 - skill.slap_swing if skill.slap_swing > 0.005 else 1.0
+	var in_slap_swing := is_slap and skill.slap_swing > 0.005
+	var slap_down_w := (1.0 - smoothstep(0.0, 0.28, slap_u)) if in_slap_swing else 0.0
+	var slap_knob_w := maxf(slap, slap_down_w)
+
+	if in_slap_swing or slap > 0.01:
+		# Pivot the stick on a true circular swing plane of radius TOP_GRIP around the
+		# top hand so the shaft never jams the knob upward into the shoulder mid-swing.
+		var pivot_y := minf(hips.y + 0.16, top_shoulder.y - 0.18)
+		var pivot := Vector3(lerpf(-stick_x * 0.24, -stick_x * 0.04, slap_knob_w), pivot_y, lerpf(0.18, 0.08, slap_knob_w))
+		var d_tee := Vector3(stick_x * 0.54, -0.66, 0.52).normalized()
+		var d_mid := Vector3(stick_x * 0.94, -0.26, 0.20).normalized()
+		var d_back := Vector3(stick_x * 0.80, 0.10, -0.59).normalized()
+		var d_fin := Vector3(-stick_x * 0.08, -0.04, 0.99).normalized()
+		var swing_dir: Vector3
+		if in_slap_swing:
+			var peak := maxf(skill.slap_peak, 0.72)
+			var d_peak := d_mid.slerp(d_back, clampf((peak - 0.30) / 0.70, 0.35, 1.0)).normalized()
+			if slap_u < 0.24:
+				# Phase 2: blazing fast whip down around the outside arc right through the ice tee!
+				var w := smoothstep(0.0, 0.24, slap_u)
+				var whip := w * w
+				if whip < 0.45:
+					swing_dir = d_peak.slerp(d_mid, whip / 0.45).normalized()
+				else:
+					swing_dir = d_mid.slerp(d_tee, (whip - 0.45) / 0.55).normalized()
+				if slap_u > 0.16 and not skater.frozen:
+					var tee_hit := pivot + d_tee * TOP_GRIP
+					_shavings.position = Vector3(tee_hit.x, 0.02, tee_hit.z)
+					_shavings.direction = Vector3(-stick_x * 0.4, 0.65, 1.1)
+					_shedding = true
+			else:
+				# Phase 3: follow-through rockets forward & up toward the net, then recovers cleanly.
+				var t_up := smoothstep(0.24, 0.54, slap_u)
+				var t_settle := smoothstep(0.68, 1.0, slap_u)
+				var arc_dir := d_tee.slerp(d_fin, t_up).normalized()
+				swing_dir = arc_dir.slerp(d_tee, t_settle).normalized()
+			var swing_pt := pivot + swing_dir * TOP_GRIP
+			target = swing_pt.lerp(target, smoothstep(0.84, 1.0, slap_u))
+			target.y = maxf(maxf(0.03, target.y), lift_y)
+		else:
+			# Phase 1: backswing lifts smoothly off the tee, sweeping wide and high behind the skater!
+			if slap < 0.46:
+				swing_dir = d_tee.slerp(d_mid, smoothstep(0.0, 0.46, slap)).normalized()
+			else:
+				swing_dir = d_mid.slerp(d_back, smoothstep(0.46, 1.0, slap)).normalized()
+			var wind_pt := pivot + swing_dir * TOP_GRIP
+			if slap > 0.88:
+				wind_pt.y += sin(_idle_time * 18.0) * 0.014
+			target = target.lerp(wind_pt, smoothstep(0.0, 0.24, slap))
+			target.y = maxf(maxf(0.03, target.y), lift_y)
+	else:
+		var fin_w := 0.0 if is_slap else _finish
+		var shot_y := fin_w * float(shot_prof["y"])
+		target.y = maxf(lift_y, maxf(shot_y, pass_y))
+		target.x += -stick_x * fin_w * float(shot_prof["x"]) * float(shot_prof["side"])
+		target.x += stick_x * (0.09 * _pass_load - 0.22 * _pass_follow - 0.26 * _stick_lock)
+		target.z += float(shot_prof["z"]) * fin_w - 0.16 * _pass_load + 0.30 * _pass_follow
+		target.z += -0.14 * _catch + 0.22 * _poke + 0.14 * _lift
+	# Stay tight to a carried puck, and whip rapidly through the slap-shot swing.
+	var blade_rate := 72.0 if in_slap_swing else (30.0 if slap > 0.05 else (48.0 if carrying else (40.0 if _finish > 0.15 else 21.0)))
+	_blade_pos = _blade_pos.lerp(target, 1.0 - exp(-blade_rate * dt))
+
 	# Carry the knob in front of the top-hand hip. Bring it across the body
-	# on the backhand, and out in front of the jersey to shoot.
-	var backhand := smoothstep(-0.10, 0.60, -stick_x * _blade_pos.x)
+	# on the backhand, out in front of the jersey to shoot, and anchored across
+	# the front hip during a high slap-shot windup so the shaft levers cleanly back.
+	var backhand := smoothstep(-0.10, 0.60, -stick_x * _blade_pos.x) * (1.0 - slap) * (1.0 - float(in_slap_swing))
 	var close := 1.0 - smoothstep(0.5, 0.95, Vector2(_blade_pos.x, _blade_pos.z).length())
 	var thru_legs := sin(PI * skill.progress) if skill.move == SkateSkills.Move.LEGS else 0.0
-	var shooting := smoothstep(0.0, 0.35, maxf(_load, _finish))
+	var shooting := smoothstep(0.0, 0.35, maxf(_load, maxf(slap, _finish)))
 	var slap_fin := _finish if is_slap else 0.0
 	var grip := Vector3(
-		-stick_x * (0.30 - 0.07 * shooting + 0.12 * backhand * (1.0 - _finish) * (1.0 - _rush) - 0.08 * slap - 0.04 * slap_fin + 0.08 * _poke - RUSH_INSIDE * _rush) + 0.025 * weight,
-		0.085 + 0.07 * backhand + 0.10 * _load + 0.24 * slap + 0.12 * _finish + 0.18 * slap_fin - 0.08 * _block_pose + 0.12 * close
+		-stick_x * (0.30 - 0.07 * shooting + 0.12 * backhand * (1.0 - _finish) * (1.0 - _rush) - 0.24 * slap_knob_w + 0.02 * slap_fin + 0.08 * _poke - RUSH_INSIDE * _rush) + 0.025 * weight,
+		0.085 + 0.07 * backhand + 0.08 * _load + 0.06 * slap_knob_w + 0.10 * _finish + 0.06 * slap_fin - 0.08 * _block_pose + 0.12 * close
 			- 0.10 * thru_legs + 0.14 * _lift + 0.10 * _stick_lock + 0.05 * _pass_follow,
 		0.28 - TOP_HIP * (1.0 - shooting) * (1.0 - backhand) * (1.0 - _poke)
-			+ 0.12 * shooting + 0.08 * backhand + 0.08 * _drive + 0.08 * slap + 0.085 * _finish - 0.06 * slap_fin - 0.05 * _catch + 0.16 * _poke - 0.08 * thru_legs
+			+ 0.12 * shooting + 0.08 * backhand + 0.08 * _drive - 0.30 * slap_knob_w + 0.06 * _finish - 0.10 * slap_fin - 0.05 * _catch + 0.16 * _poke - 0.08 * thru_legs
 			+ STRIDE_KNOB_AHEAD * _stick_out)
-	_grip = _grip.lerp(grip, 1.0 - exp(-16.0 * dt))
+	_grip = _grip.lerp(grip, 1.0 - exp(-(32.0 if in_slap_swing else 18.0) * dt))
 	var top := hips + _grip.rotated(Vector3.UP, chest_yaw)
+	if in_slap_swing or slap > 0.05:
+		top.y = minf(top.y, top_shoulder.y - 0.16)
 	# Leaning into a turn carries the shoulders off to one side of the hips, and
 	# the hands go with them.
 	var across := Vector3.RIGHT.rotated(Vector3.UP, chest_yaw)
@@ -1150,10 +1249,10 @@ func _update_stick_and_arms(dt: float, stick_x: float, weight: float, speed: flo
 	var want_ring := maxf(_rush, maxf(backhand, maxf(_protect, in_deke)))
 	want_ring *= float(carrying and not skater.frozen and _cheer < 0.01 and _fall_sprawl < 0.01 and _poke < 0.05)
 	want_ring *= 1.0 - smoothstep(0.06, 0.24, _blade_pos.y)
-	want_ring *= 1.0 - maxf(_finish, maxf(slap, _pass_follow))
+	want_ring *= 1.0 - maxf(_finish, maxf(slap_knob_w, maxf(_pass_follow, float(in_slap_swing))))
 	var ring_rate := 18.0 if want_ring > _stick_ring else 10.0
 	_stick_ring = lerpf(_stick_ring, want_ring, 1.0 - exp(-ring_rate * dt))
-	_elbow_pull = maxf(_stick_ring, maxf(maxf(_load, _finish), _pass_follow))
+	_elbow_pull = maxf(_stick_ring, maxf(maxf(_load, maxf(slap_knob_w, _finish)), _pass_follow))
 	if _stick_ring > 0.001:
 		var ahead := FORWARD.rotated(Vector3.UP, chest_yaw)
 		var aim := (_blade_pos - top).slide(Vector3.UP).normalized()
@@ -1251,10 +1350,11 @@ func _update_stick_and_arms(dt: float, stick_x: float, weight: float, speed: flo
 		release = maxf(release, tuck_r)
 		free_hand = free_hand.lerp(low_shoulder + Vector3(stick_x * 0.29, -0.37, -0.17), tuck_r)
 
-	# One-handed defensive poke check lunge.
-	if _poke > 0.01:
-		release = maxf(release, _poke * 0.94)
-		free_hand = free_hand.lerp(low_shoulder + Vector3(stick_x * 0.24, -0.34, -0.26), _poke)
+	# One-handed defensive poke check lunge and active Defensive Skill Stick (DSS) sweep.
+	var dss_ext := maxf(_poke, _dss * 0.90)
+	if dss_ext > 0.01:
+		release = maxf(release, dss_ext * 0.94)
+		free_hand = free_hand.lerp(low_shoulder + Vector3(stick_x * 0.26, -0.34, -0.24), dss_ext)
 
 	# Multi-stage knockdown: sprawl arms wide on impact, then plant free hand to push up off the ice.
 	if _fall_sprawl > 0.0 or _fall_pushup > 0.0:
@@ -1301,20 +1401,20 @@ func _update_stick_and_arms(dt: float, stick_x: float, weight: float, speed: flo
 				top = top.lerp(w_top, _cheer)
 				heel = heel.lerp(w_heel, _cheer)
 
-	var spacing := 0.375 + 0.13 * _load - 0.11 * backhand - 0.04 * _finish + 0.04 * _pass_load - STRIDE_HANDS_IN * _stick_out
+	var spacing := 0.375 + 0.13 * _load + 0.08 * slap_knob_w - 0.11 * backhand - 0.04 * _finish + 0.04 * _pass_load - STRIDE_HANDS_IN * _stick_out
 	# A stick that rides with the hands lies as flat as they hold it.
 	var flattest := lerpf(SHAFT_LOW, minf(SHAFT_LOW, asin(clampf(ride_drop / TOP_GRIP, 0.0, 1.0))), riding)
-	flattest = lerpf(flattest, deg_to_rad(RUSH_SHAFT_LOW), maxf(_stick_ring, maxf(_finish, _pass_follow)))
+	flattest = lerpf(flattest, deg_to_rad(RUSH_SHAFT_LOW), maxf(_stick_ring, maxf(_finish, maxf(_pass_follow, slap_knob_w))))
 	var horizontal := ((top - heel) / TOP_GRIP).slide(Vector3.UP).limit_length(cos(flattest))
 	# Let the knob travel out to the top-hand side when the puck moves in.
 	# A vertical shaft lifts the heel and drives the upper glove into the chin.
-	var carry := _drive * (1.0 - backhand) * (1.0 - smoothstep(0.0, 0.25, maxf(_load, _finish)))
+	var carry := _drive * (1.0 - backhand) * (1.0 - smoothstep(0.0, 0.25, maxf(_load, maxf(slap_knob_w, _finish))))
 	carry *= 1.0 - maxf(_one_hand, maxf(_cheer, _fall_sprawl))
 	var spread := sqrt(maxf(0.0, pow(cos(STICK_LIE), 2) - horizontal.z * horizontal.z))
 	spread = maxf(spread, -stick_x * horizontal.x)
 	horizontal.x = lerpf(horizontal.x, -stick_x * spread, carry * smoothstep(0.05, 0.32, -stick_x * horizontal.x))
 	var planted := horizontal + Vector3.UP * sqrt(1.0 - horizontal.length_squared())
-	var lift := maxf(maxf(_one_hand, maxf(_fall_sprawl, _cheer)), smoothstep(0.0, 0.30, heel.y - HEEL_HEIGHT))
+	var lift := maxf(maxf(_one_hand, maxf(_fall_sprawl, _cheer)), maxf(smoothstep(0.0, 0.30, heel.y - HEEL_HEIGHT), 1.0 if in_slap_swing else slap_knob_w))
 	var along := planted.slerp((top - heel).normalized(), lift)
 	var both := along
 	var top_reach := UPPER_ARM + FOREARM - 0.01 - 0.02 * backhand - 0.08 * _fall_sprawl
@@ -1372,11 +1472,12 @@ func _pose_top_hand(dt: float, i: int, side: float, shoulder: Vector3) -> void:
 	# next. Swing it there instead of letting it jump.
 	var line := (wrist - shoulder).normalized()
 	var last := _top_pole.slide(line)
+	var elbow_rate := 24.0 if maxf(skater.skills.slap_swing, _finish) > 0.02 else TOP_ELBOW_RATE
 	if last.length_squared() > 0.01:
 		last = last.normalized()
 		var turn := last.angle_to(pole)
-		if turn > TOP_ELBOW_RATE * dt:
-			pole = last.slerp(pole, TOP_ELBOW_RATE * dt / turn).normalized()
+		if turn > elbow_rate * dt:
+			pole = last.slerp(pole, elbow_rate * dt / turn).normalized()
 	_top_pole = pole
 	_pose_arm_at(i, shoulder, hand, grip, wrist_local, pole)
 
@@ -1395,7 +1496,11 @@ func _rush_spot_cost(x: float, z: float, home_x: float, home_z: float) -> float:
 ## bend further than a wrist can.
 func _top_elbow(side: float, shoulder: Vector3, wrist: Vector3, cuff: Vector3) -> Vector3:
 	var span := wrist - shoulder
+	var swing_w := maxf(_slap_wind, 1.0 if skater.skills.slap_swing > 0.005 else 0.0)
 	var hang := Vector3(side * 0.55, -0.45, -0.75)
+	if swing_w > 0.05:
+		# Rotate preferred elbow hang with the coiled upper body through a slap shot!
+		hang = hang.lerp((_lean.basis * _upper.basis) * Vector3(side * 0.55, -0.20, -0.45), swing_w)
 	var dist := minf(span.length(), UPPER_ARM + FOREARM - 0.002)
 	if dist < 0.05:
 		return hang

@@ -985,17 +985,17 @@ func _read_input(from: int, body: PackedByteArray) -> void:
 	if pad == null or body.size() < 1:
 		return
 	var count := mini(body[0], 4)
-	if body.size() < 1 + count * 10:
+	if body.size() < 1 + count * 12:
 		return
 	# Optional trailing camera flag for the directional defensive stick.
 	# Movement is already in world space, including during client prediction.
-	pad.orientation = clampi(body.decode_s8(body.size() - 1), -1, 1) if body.size() == 2 + count * 10 else 0
+	pad.orientation = clampi(body.decode_s8(body.size() - 1), -1, 1) if body.size() == 2 + count * 12 else 0
 	# Newest first on the wire; they are wanted oldest first.
 	for i in range(count - 1, -1, -1):
-		var at := 1 + i * 10
-		pad.receive(body.decode_u32(at), body.decode_u16(at + 4),
-			Vector2(body.decode_s8(at + 6), body.decode_s8(at + 7)) / 127.0,
-			Vector2(body.decode_s8(at + 8), body.decode_s8(at + 9)) / 127.0)
+		var at := 1 + i * 12
+		pad.receive(body.decode_u32(at), body.decode_u32(at + 4),
+			Vector2(body.decode_s8(at + 8), body.decode_s8(at + 9)) / 127.0,
+			Vector2(body.decode_s8(at + 10), body.decode_s8(at + 11)) / 127.0)
 
 
 func _write_snap() -> PackedByteArray:
@@ -1077,7 +1077,7 @@ func _read_snap(body: PackedByteArray) -> void:
 	snap.heat = Vector2(data.get_u8(), data.get_u8()) / 255.0 * Arcade.FULL
 	snap.puck = NetState.read_puck(data)
 	var count := data.get_u8()
-	if count != _skaters.size() or data.get_available_bytes() < count * 45 + 1:
+	if count != _skaters.size() or data.get_available_bytes() < count * NetState.SKATER_BYTES + 1:
 		return
 	for i in count:
 		snap.skaters.append(NetState.read_skater(data))
@@ -1297,18 +1297,18 @@ func _send_controls() -> void:
 		_frames.pop_front()
 	var count := mini(3, _frames.size())
 	var body := PackedByteArray()
-	body.resize(2 + count * 10)
+	body.resize(2 + count * 12)
 	body.encode_s8(body.size() - 1, game.camera.orientation())
 	body[0] = count
 	for i in count:
 		var f: Array = _frames[_frames.size() - 1 - i]
-		var at := 1 + i * 10
+		var at := 1 + i * 12
 		body.encode_u32(at, f[0])
-		body.encode_u16(at + 4, f[1])
-		body.encode_s8(at + 6, roundi(f[2].x * 127.0))
-		body.encode_s8(at + 7, roundi(f[2].y * 127.0))
-		body.encode_s8(at + 8, roundi(f[3].x * 127.0))
-		body.encode_s8(at + 9, roundi(f[3].y * 127.0))
+		body.encode_u32(at + 4, f[1])
+		body.encode_s8(at + 8, roundi(f[2].x * 127.0))
+		body.encode_s8(at + 9, roundi(f[2].y * 127.0))
+		body.encode_s8(at + 10, roundi(f[3].x * 127.0))
+		body.encode_s8(at + 11, roundi(f[3].y * 127.0))
 	_send(Msg.INPUT, body, 1, UNRELIABLE)
 	if predict and _mine != null and not held:
 		_drive(_mine, _frames.back(), me != null and me.pro)
@@ -1322,13 +1322,15 @@ func _drive(s: Skater, frame: Array, pro: bool) -> void:
 	var mod := buttons & NetPad.bit("modifier") != 0
 	var has_puck := s.puck != null
 	var guard := buttons & NetPad.bit("guard") != 0
+	var deke_mod := mod and (has_puck or not pro)
 	s.intent_move = frame[2]
-	s.intent_hustle = buttons & NetPad.bit("hustle") != 0 and not mod
-	s.intent_brake = buttons & NetPad.bit("brake") != 0 and not mod
+	s.intent_hustle = buttons & NetPad.bit("hustle") != 0 and not deke_mod
+	s.intent_brake = buttons & NetPad.bit("brake") != 0 and not deke_mod
 	s.intent_look = Vector2.ZERO
 	s.skills.vision = buttons & NetPad.bit("vision") != 0
-	s.skills.protect = has_puck and not mod and (guard or (pro and buttons & NetPad.bit("pad_a") != 0))
-	s.skills.blocking = not has_puck and not mod and (guard or (pro and buttons & NetPad.bit("pad_y") != 0))
+	s.skills.protect = has_puck and not deke_mod and (guard or (pro and buttons & NetPad.bit("pad_a") != 0))
+	s.skills.blocking = not has_puck and (guard or (pro and (mod or buttons & NetPad.bit("pad_y") != 0)))
+	s.skills.dss = not has_puck and pro and buttons & NetPad.bit("pad_rb") != 0 and not s.skills.blocking
 
 
 ## The host's word on where this player's skater really was, some ticks ago.

@@ -7,7 +7,7 @@ extends RefCounted
 
 ## The buttons in a frame, in bit order.
 const BUTTONS := ["shoot", "pass", "flip", "hustle", "brake", "vision", "guard", "modifier",
-	"sauce", "special", "pad_rt", "pad_rb", "pad_a", "pad_y", "pad_x", "pad_lt"]
+	"sauce", "special", "pad_rt", "pad_rb", "pad_a", "pad_y", "pad_x", "pad_lt", "pad_r3"]
 ## The most frames ever held back to ride out a wobbly connection.
 const DEEPEST := 6
 
@@ -73,7 +73,7 @@ func receive(seq: int, buttons: int, walk: Vector2, hands: Vector2) -> void:
 	if seq <= newest:
 		return
 	newest = seq
-	queue.append([seq, buttons & 0xFFFF, walk.limit_length(1.0), hands.limit_length(1.0)])
+	queue.append([seq, buttons & 0xFFFFFFFF, walk.limit_length(1.0), hands.limit_length(1.0)])
 	# Somebody flooding the host only loses their own oldest frames.
 	while queue.size() > 60:
 		queue.pop_front()

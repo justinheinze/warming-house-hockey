@@ -16,6 +16,8 @@ const RENDERER_PATH := "user://renderer.cfg"
 ## The folder the save was kept in before the game was renamed. A save found
 ## there is carried over the first time the game runs under its new name.
 const OLD_FOLDER := "Pond Hockey Championships"
+## Bump when the default gamepad layout changes so existing saves upgrade once.
+const PAD_VERSION := 2
 
 ## Where the looks are kept. Empty keeps them in memory only, which is what
 ## the tests, the demo and the simulator use so they never depend on a save.
@@ -25,8 +27,8 @@ var looks: Array[SkaterLook] = []
 var pond := 0
 ## Pond rules (0) or arcade (1), as last picked when setting up a game.
 var rules := 0
-## Preferred gamepad layout (false = Classic, true = Skill Stick).
-var pro := false
+## Preferred gamepad layout (true = EA NHL Skill Stick, false = Classic).
+var pro := true
 var camera_view := BroadcastCamera.View.BROADCAST
 ## The graphics preset: one of Scenery.Tier.
 var graphics := Scenery.Tier.BALANCED
@@ -166,7 +168,8 @@ func load_file() -> bool:
 		file.has_section_key("video", "quality") or file.has_section_key("video", "graphics")))
 	if path == DEFAULT_PATH:
 		leave_renderer()
-	pro = bool(file.get_value("game", "pro", false))
+	var pad_ver := int(file.get_value("game", "pad_version", 1))
+	pro = true if pad_ver < PAD_VERSION else bool(file.get_value("game", "pro", true))
 	var kept_ticket: Variant = file.get_value("game", "ticket", 0)
 	ticket = maxi(0, kept_ticket) if kept_ticket is int else 0
 	sfx_volume = clampf(float(file.get_value("audio", "sfx", 1.0)), 0.0, 1.0)
@@ -222,6 +225,7 @@ func save() -> bool:
 	file.set_value("game", "pond", pond)
 	file.set_value("game", "rules", rules)
 	file.set_value("game", "pro", pro)
+	file.set_value("game", "pad_version", PAD_VERSION)
 	if ticket > 0:
 		file.set_value("game", "ticket", ticket)
 	file.set_value("video", "camera", camera_view)

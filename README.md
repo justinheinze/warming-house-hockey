@@ -66,16 +66,20 @@ The hockey is the same on every pond. The place, the light, the weather and what
 
 Use a keyboard, a mouse or any gamepad. Menus work with all three. These are the basics:
 
-| Action | Gamepad | Keyboard |
+| Action | Gamepad (EA NHL Skill Stick) | Keyboard |
 |---|---|---|
 | Skate and aim | Left stick or D-pad | WASD or arrows |
-| Hustle | RT or RB | Shift |
-| Stop | LT or B | Ctrl or C |
-| Shoot | Hold X, then release | Hold Space, then release |
-| Pass, or switch skater without the puck | A | E |
-| Deke | Right stick left or right | J or L |
-| Poke check without the puck | X | Space |
-| Flip the puck | Y | F |
+| Hustle / burst | L3 (hold or pump) | Shift |
+| Vision / backskate / mohawk | LT | Q |
+| Stickhandle / curl wrist shot | Right stick L/R, roll up | J / L, then I |
+| Slap shot | Pull right stick down, flick up (or hold X) | Hold Space, then release |
+| Pass (or switch without puck) | RT (LB cancels pass) | E |
+| Saucer pass / poke check | RB (hold + RS for Defensive Skill Stick) | T / Space |
+| Body check without puck | Flick right stick (or B) | C |
+| Protect puck / stick lift | A (or X on defense) | G / Z + Space |
+| Shot block / deke modifier | LB (hold on D to block; on O + RS to deke) | G / Z |
+| Flip / dump puck | Y (or RB + RS up) | F |
+| Fake slap shot | R3 | Z + Space |
 | Pause | Start | Esc or P |
 | Help | | H |
 
@@ -103,4 +107,4 @@ There is more in the manual under [Online Play](docs/MANUAL.md#online-play).
 
 Warming House Hockey is an independent game. Its clubs, cup and leagues are made up, and it is not affiliated with or endorsed by any real tournament, league or team.
 
-The game and its source are under the [MIT License](LICENSE). The outdoor hockey sounds are public-domain (CC0) field recordings, and the announcers' voices are synthesized with ElevenLabs; both are credited in [audio/CREDITS.md](audio/CREDITS.md). The [head and neck mesh](art/blender/HEAD-CREDITS.md) is adapted from MakeHuman assets released under CC0. The interface uses [Archivo](art/fonts/archivo/OFL.txt) and the jerseys use [Barlow Condensed](art/fonts/OFL.txt), both under the SIL Open Font License. Made with [Godot 4.8](https://godotengine.org/) and [GodotSteam](addons/godotsteam/license.md), both MIT licensed.
+The game and its source are under the [MIT License](LICENSE). The outdoor hockey sounds and arena horn are public-domain (CC0) field recordings, the Clubhouse soundtrack is by Kevin MacLeod (CC BY 4.0), the stadium organ fanfares are by `jobro` (CC BY 3.0), and the announcers' voices are synthesized with ElevenLabs; all audio sources are credited in [audio/CREDITS.md](audio/CREDITS.md). The [head and neck mesh](art/blender/HEAD-CREDITS.md) is adapted from MakeHuman assets released under CC0. The interface uses [Archivo](art/fonts/archivo/OFL.txt) and the jerseys use [Barlow Condensed](art/fonts/OFL.txt), both under the SIL Open Font License. Made with [Godot 4.8](https://godotengine.org/) and [GodotSteam](addons/godotsteam/license.md), both MIT licensed.

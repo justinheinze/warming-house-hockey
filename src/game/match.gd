@@ -2836,8 +2836,8 @@ func _show_score() -> void:
 func _play_hint() -> String:
 	var keys := locker.controls
 	var on := func(id: String) -> String: return keys.button_name(id)
-	var hint := "SHOOT  %s / %s    PASS  %s / %s    HUSTLE  %s / %s    VISION  %s / %s" % [
-		on.call("x"), keys.key_name("shoot"), on.call("rt" if roster.pro else "a"), keys.key_name("pass"),
+	var hint := "SHOOT/HIT  %s / %s    PASS/SWITCH  %s / %s    HUSTLE  %s / %s    VISION  %s / %s" % [
+		"RS" if roster.pro else on.call("x"), keys.key_name("shoot"), on.call("rt" if roster.pro else "a"), keys.key_name("pass"),
 		on.call("l3" if roster.pro else "rt"), keys.key_name("hustle"), on.call("lt" if roster.pro else "l3"), keys.key_name("vision")]
 	if arcade != null:
 		hint += "    SPECIAL  %s + %s / %s" % [on.call("lt"), on.call("rt"), keys.key_name("special")]
@@ -2974,7 +2974,7 @@ func _refresh_tip() -> void:
 				else:
 					menu.scout = "PICTURE SIZE|%d × %d. 100%% draws every pixel; go back to Auto if play turns choppy" % [drawn.x, drawn.y]
 			"GAMEPAD":
-				menu.scout = "GAMEPAD LAYOUT|Classic uses RT hustle & A pass; Skill Stick uses RT pass & LT vision"
+				menu.scout = "GAMEPAD LAYOUT|Skill Stick matches EA NHL (RS shoot/hit, RT pass/switch, RB poke/saucer, LT vision, L3 hustle); Classic uses A pass & RT hustle"
 			"HUD SIZE":
 				menu.scout = "HUD SIZE|Large draws the scoreboard, captions and prompts a size up, for a small screen or a far couch"
 			"V-SYNC":
@@ -3111,7 +3111,7 @@ func _refresh_tip() -> void:
 	match label:
 		"DRILL": menu.scout = "%s|%s" % [SkillsRink.NAMES[station], SkillsRink.TASKS[station]]
 		"STARTING ROLE": menu.scout = "%s|%s" % [SkateSkills.ROLES[roster.solo_role], SkateSkills.FOCUS[roster.solo_role]]
-		"GAMEPAD": menu.scout = "GAMEPAD LAYOUT|Saved across sessions — Classic or Skill Stick"
+		"GAMEPAD": menu.scout = "GAMEPAD LAYOUT|Saved across sessions — Skill Stick (EA NHL) or Classic"
 		_: menu.scout = ""
 	menu.queue_redraw()
 

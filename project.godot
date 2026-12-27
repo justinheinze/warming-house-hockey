@@ -582,6 +582,10 @@ pad_y={
 "deadzone": 0.35,
 "events": [Object(InputEventJoypadButton,"button_index":3)]
 }
+pad_r3={
+"deadzone": 0.35,
+"events": [Object(InputEventJoypadButton,"button_index":8)]
+}
 
 [layer_names]
 

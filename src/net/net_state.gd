@@ -3,8 +3,9 @@ extends RefCounted
 ## How a skater and the puck cross the wire in an online game: written by the
 ## host from the real thing, read by the other machines and put onto skaters
 ## that never move themselves. Everything the model, the camera, the sounds and
-## the effects read from a skater is here, squeezed into 45 bytes.
+## the effects read from a skater is here, squeezed into 49 bytes.
 
+const SKATER_BYTES := 49
 const SHOTS := ["", "WRIST", "SNAP", "SLAP", "BACKHAND", "ONE-TIMER", "FLIP", "CANNON"]
 ## The stride counter runs on for ever, so it is sent as a place in this loop.
 const STRIDE_LOOP := TAU * 8.0
@@ -44,6 +45,11 @@ class SkaterState:
 	var energy := 1.0
 	var crossover := 0.0
 	var backstride := 0.0
+	var mohawk := 0.0
+	var slap_swing := 0.0
+	var slap_peak := 0.0
+	var slap_wind := false
+	var dss := false
 	var lift := 0.0
 	var bump := 0.0
 	var bumped := 0.0
@@ -151,6 +157,10 @@ static func write_skater(out: StreamPeerBuffer, s: Skater) -> void:
 	out.put_8(_s8(s.fall.y, 1.0))
 	out.put_u8(_u8(s.iced, 4.0))
 	out.put_u8(s.pose_reset & 255)
+	out.put_8(_s8(k.mohawk, 1.0))
+	out.put_u8(_u8(k.slap_swing, 1.0))
+	out.put_u8(_u8(k.slap_peak, 1.0))
+	out.put_u8((1 if s.slap_wind else 0) | (2 if k.dss else 0))
 
 
 static func read_skater(data: StreamPeerBuffer) -> SkaterState:
@@ -190,6 +200,12 @@ static func read_skater(data: StreamPeerBuffer) -> SkaterState:
 	st.fall = Vector2(data.get_8(), data.get_8()) / 127.0
 	st.iced = data.get_u8() / 255.0 * 4.0
 	st.pose = data.get_u8()
+	st.mohawk = data.get_8() / 127.0
+	st.slap_swing = data.get_u8() / 255.0
+	st.slap_peak = data.get_u8() / 255.0
+	var extra := data.get_u8()
+	st.slap_wind = extra & 1 != 0
+	st.dss = extra & 2 != 0
 	return st
 
 
@@ -257,6 +273,8 @@ static func place(s: Skater, a: SkaterState, b: SkaterState, t: float, dt: float
 	k.tired = st.flags & TIRED != 0
 	k.crossover = lerpf(from.crossover, st.crossover, t)
 	k.backstride = lerpf(from.backstride, st.backstride, t)
+	k.mohawk = lerpf(from.mohawk, st.mohawk, t)
+	k.dss = st.dss
 	k.move = st.move as SkateSkills.Move
 	k.progress = lerpf(from.progress, st.progress, t) if from.move == st.move and st.progress >= from.progress else st.progress
 	k.side = 1.0 if st.flags & SIDE else -1.0
@@ -286,9 +304,12 @@ static func pose(s: Skater, a: SkaterState, b: SkaterState, t: float, dt: float)
 	s.celebrating = st.flags & CELEBRATING != 0
 	s.celebrate_style = st.style
 	s._charging = st.flags & CHARGING != 0
+	s.slap_wind = st.slap_wind
 	s.charge = lerpf(a.charge, st.charge, t) if s._charging and a.flags & CHARGING else st.charge
 	s.deke = lerpf(a.deke, st.deke, t)
 	s._follow = st.follow
+	k.slap_swing = st.slap_swing
+	k.slap_peak = st.slap_peak
 	# A predicted skater's own physics sees to these.
 	if s.net_mode != Skater.Net.PREDICTED:
 		s._windup = lerpf(s._windup, s.charge, 1.0 - exp(-18.0 * dt))

@@ -610,15 +610,33 @@ func run() -> void:
 	check(shot_grips_ok, "snap, wrist, slap, backhand and flip shots preserve stick grip and healthy limbs")
 	check(shot_heights["SLAP"] > shot_heights["SNAP"] + 0.08, "slapshot follows through higher than a quick snap shot")
 	check(shot_twists["BACKHAND"] * shot_twists["WRIST"] < 0.0, "backhand follow-through twists opposite to forehand wrist shot")
-	# Charging a slapshot activates focused Strain expression.
+	# Explicit slap shot windup lifts stick blade high and back while puck waits on the ice tee out front.
 	me.teleport(Vector3.ZERO, 0.0)
 	me.skills.reset()
 	p.place(me.get_blade_position())
 	p.attach(me)
-	me.begin_charge()
-	await frames(22)
+	me.begin_charge(true)
+	await frames(38)
+	var wind_blade: Vector3 = v._blade_pos
+	var puck_local: Vector3 = me.to_local(p.global_position)
+	check(wind_blade.y > 0.90 and wind_blade.z < -0.25 and puck_local.z > 0.40 and puck_local.y < 0.10 and grip_fits(me) and limbs_healthy(me),
+		"slap shot windup hoists blade high & back (y=%.2f, z=%.2f) while puck waits on front tee (z=%.2f)" % [wind_blade.y, wind_blade.z, puck_local.z])
 	check(float(v.expression_state().strain) > 0.55, "charging a heavy shot engages focused Strain facial expression")
 	me.cancel_charge()
+	# One-timer pre-windup cocks stick high as an incoming pass approaches.
+	me.teleport(Vector3.ZERO, 0.0)
+	me.skills.reset()
+	p.place(Vector3(0.0, Puck.REST_Y, 5.0))
+	p.velocity = Vector3(0.0, 0.0, -14.0)
+	p.pass_target = me
+	me._free_puck = p
+	me.skills.queued = "shot"
+	me.skills.queue_time = 0.65
+	await frames(10)
+	check(v._blade_pos.y > 0.55 and v._blade_pos.z < 0.0 and grip_fits(me) and limbs_healthy(me),
+		"queued one-timer cocks stick high in anticipation of incoming pass (y=%.2f, z=%.2f)" % [v._blade_pos.y, v._blade_pos.z])
+	me.skills.reset()
+	p.pass_target = null
 
 	# ------------------------------------- poke lunge, hits & stick lifts --
 	me.teleport(Vector3.ZERO, 0.0)

@@ -108,6 +108,14 @@ const FX := {
 	"cannon": [preload("res://audio/cannon.wav")],
 }
 
+const SOUNDTRACK := [
+	{"path": "res://audio/music/cool_rock.mp3", "title": "Cool Rock", "artist": "Kevin MacLeod"},
+	{"path": "res://audio/music/hustle.mp3", "title": "Hustle", "artist": "Kevin MacLeod"},
+	{"path": "res://audio/music/hotrock.mp3", "title": "Hotrock", "artist": "Kevin MacLeod"},
+	{"path": "res://audio/music/delay_rock.mp3", "title": "Delay Rock", "artist": "Kevin MacLeod"},
+	{"path": "res://audio/music/octoblues.mp3", "title": "OctoBlues", "artist": "Kevin MacLeod"},
+]
+
 const ALIASES := {
 	"shot": "slap",
 	"stick": "catch",
@@ -158,6 +166,10 @@ var _slide: AudioStreamPlayer
 var _last_variant := {}
 var _last_play_ms := {}
 var _scraping := {}
+var _tracks: Array[AudioStream] = []
+var _track_meta: Array[Dictionary] = []
+var _track_idx := -1
+var _was_on_ice := false
 var _rng := RandomNumberGenerator.new()
 ## Online: the host calls this with (key, gain, pitch, at) for every sound the
 ## other machines have to be told about.
@@ -167,7 +179,12 @@ var relay: Callable
 func _ready() -> void:
 	# Keep sound sliders, bus filtering, and preview audible while paused.
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if "--script" in OS.get_cmdline_args():
+		_rng.seed = 612
+	else:
+		_rng.seed = Time.get_ticks_usec() ^ 0x3C9A17
 	_setup_buses()
+	_load_soundtrack()
 	if AudioServer.get_driver_name() == "Dummy" and not OS.has_feature("movie"):
 		return
 	for i in 12:
@@ -184,10 +201,73 @@ func _ready() -> void:
 		channel3d.attenuation_filter_cutoff_hz = 16000.0
 		add_child(channel3d)
 		_spatial.append(channel3d)
-	_menu = _loop(preload("res://audio/organ.wav"), &"Master")
+	_menu = AudioStreamPlayer.new()
+	_menu.bus = &"Master"
+	add_child(_menu)
+	_menu.volume_db = -70
+	_menu.finished.connect(_on_music_finished)
+	var opener := 0 if "--script" in OS.get_cmdline_args() else _rng.randi_range(0, mini(1, maxi(0, _tracks.size() - 1)))
+	_start_track(opener)
 	_wind = _loop(preload("res://audio/wind.wav"), ICE_BUS)
 	_edges = _loop(preload("res://audio/edge.wav"), ICE_BUS)
 	_slide = _loop(preload("res://audio/puck_slide.wav"), ICE_BUS)
+
+
+func _load_soundtrack() -> void:
+	_tracks.clear()
+	_track_meta.clear()
+	for entry: Dictionary in SOUNDTRACK:
+		var path: String = str(entry["path"])
+		var stream: AudioStream = null
+		if ResourceLoader.exists(path):
+			stream = load(path) as AudioStream
+		elif FileAccess.file_exists(path):
+			stream = AudioStreamMP3.load_from_file(path)
+		if stream != null:
+			if stream is AudioStreamMP3:
+				(stream as AudioStreamMP3).loop = false
+			_tracks.append(stream)
+			_track_meta.append(entry)
+	if _tracks.is_empty():
+		_tracks.append(preload("res://audio/organ.wav"))
+		_track_meta.append({"path": "res://audio/organ.wav", "title": "Warming House Groove", "artist": "Kevin MacLeod"})
+	_track_idx = 0
+
+
+func track_count() -> int:
+	return _tracks.size()
+
+
+func current_track_info() -> Dictionary:
+	if _track_idx >= 0 and _track_idx < _track_meta.size():
+		return _track_meta[_track_idx]
+	return {}
+
+
+func _start_track(idx: int) -> void:
+	if _tracks.is_empty():
+		return
+	_track_idx = posmod(idx, _tracks.size())
+	if _menu == null:
+		return
+	_menu.stream = _tracks[_track_idx]
+	_menu.play()
+
+
+## Advance to a fresh Clubhouse soundtrack track (never repeating back-to-back).
+func next_track() -> void:
+	if _tracks.size() <= 1:
+		if _menu != null and not _menu.playing and not _tracks.is_empty():
+			_menu.play()
+		return
+	var next_idx := (_track_idx + 1) % _tracks.size()
+	_start_track(next_idx)
+
+
+func _on_music_finished() -> void:
+	if _menu == null or _tracks.is_empty():
+		return
+	next_track()
 
 
 func _setup_buses() -> void:
@@ -267,7 +347,12 @@ func _process(dt: float) -> void:
 			if _sting_in <= 0.0:
 				_sting_in = -1.0
 				if music_volume > 0.01:
-					hit("organ_sting", 0.34, 1.0)
+					hit("organ_sting", 0.36, 1.0)
+
+	# Cue up a fresh Clubhouse track when returning off the ice after a match.
+	if _was_on_ice and not on_ice:
+		next_track()
+	_was_on_ice = on_ice
 
 	if _menu == null:
 		return
@@ -277,7 +362,7 @@ func _process(dt: float) -> void:
 	_duck = lerpf(_duck, 1.0 - duck_target, 1.0 - exp(-9.0 * minf(dt, 0.05)))
 	var menu_duck := lerpf(0.48, 1.0, _duck)
 	var ice_duck := lerpf(0.72, 1.0, _duck)
-	var menu_target := 0.0 if muted or (on_ice and not preview_music) else 0.34 * music_volume * menu_duck
+	var menu_target := 0.0 if muted or (on_ice and not preview_music) else 0.36 * music_volume * menu_duck
 	_menu.volume_linear = lerpf(_menu.volume_linear, menu_target, mix)
 	var wind_duck := (0.58 if (paused and on_ice) else 1.0) * lerpf(0.64, 1.0, _duck)
 	var wind_target := 0.0 if muted else wind_gain * 1.15 * ambience_volume * wind_duck
@@ -442,9 +527,11 @@ func audition(category: String) -> void:
 func shot(kind: String, speed: float, at := Vector3.INF) -> void:
 	match kind:
 		"ONE-TIMER":
-			hit("slap", clampf(speed / 38.0, 0.54, 0.84), 1.06, at)
+			hit("slap", clampf(speed / 35.0, 0.58, 0.88), 1.06, at)
+			hit("stick_clack", clampf(speed / 85.0, 0.20, 0.34), 0.88, at, 30, false)
 		"SLAP":
-			hit("slap", clampf(speed / 44.0, 0.44, 0.78), 1.0, at)
+			hit("slap", clampf(speed / 40.0, 0.48, 0.84), 0.98, at)
+			hit("stick_clack", clampf(speed / 95.0, 0.16, 0.28), 0.84, at, 30, false)
 		"FLIP":
 			hit("saucer", clampf(speed / 30.0, 0.30, 0.56), 1.08, at)
 		"BACKHAND":
@@ -536,7 +623,7 @@ func countdown_tick(seconds_left: int) -> void:
 
 ## End-of-regulation / sudden-death buzzer horn.
 func final_buzzer(overtime := false) -> void:
-	hit("buzzer", 0.42, 1.08 if overtime else 0.96, Vector3.INF, 500)
+	hit("buzzer", 0.48, 1.04 if overtime else 0.98, Vector3.INF, 500)
 
 
 func tick() -> void:

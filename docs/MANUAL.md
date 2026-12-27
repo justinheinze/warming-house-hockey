@@ -39,7 +39,7 @@ The game launches in fullscreen (press **F11** or **Alt+Enter** anytime to toggl
 
 - **Pond** picks the lake, and the scenery behind the menu changes as you go (see [The six ponds](#the-six-ponds)). It is not offered while a game is paused.
 - **Camera** offers **Always Up** (your team attacks up), **Broadcast** (Home attacks right) and **End Ice** (Home attacks up). Always Up follows the first local player on a shared screen and keeps the same direction through turnovers. Skating, aiming and defensive reach follow the screen. Shot and deke gestures stay the same. Each online player can choose a view independently.
-- **Gamepad** saves the layout, `Classic` or `Skill Stick`.
+- **Gamepad** saves the layout, `Skill Stick` (default, matching EA Sports NHL controls) or `Classic`.
 - **HUD Size** on **Large** draws the scoreboard, captions and prompts a quarter bigger, for a small screen or a far couch. The menus already fit the window.
 
 ### Picture
@@ -287,24 +287,26 @@ Push from a standstill for a fast start. Turn at speed to cross over. The outer 
 
 ### Advanced controls
 
-**Classic** is the default. Choose **Skill Stick** in Skills & Controls to change every pad for this session. Both layouts use the left stick for skating and aiming and the right stick (RS) for stickhandling and shots. L3 and R3 mean clicking the left and right sticks. The keyboard bindings stay the same.
+**Skill Stick** (EA Sports NHL layout) is the default. Choose **Classic** in Settings → Game → Gamepad or in Skills & Drills to switch every pad. Both layouts use the left stick for skating and aiming and the right stick (RS) for stickhandling, curl wrist shots, and slap shots. L3 and R3 mean clicking the left and right sticks. The keyboard bindings stay the same.
 
-| Action | Classic | Skill Stick | WASD | Arrows |
+| Action | Skill Stick (Default / EA NHL) | Classic | WASD | Arrows |
 |---|---|---|---|---|
-| Vision | L3 | LT | Q | U |
-| Hustle | RT or RB | L3 | Shift | Period |
-| Brake or bump | LT or B | B | C | Slash |
-| Protect / block | R3 | A / Y | G | O |
-| Poke | X | RB | Space | N |
-| Lift stick | LB + X | X | Z + Space | B + N |
-| Pass | A | RT | E | M |
-| Switch without puck | A | A | E | M |
-| Saucer | LB + RB | RB | T | Y |
-| Bank | LB + RT | LB + RB | Z + T | B + Y |
-| Give-and-go | LB + A | LB + A | Z + E | B + M |
-| Flip | Y | LB + RT | F | Comma |
-| Shoot | X | X | Space | N |
-| Move modifier | LB | LB | Z | B |
+| Vision / Mohawk | LT | L3 | Q | U |
+| Hustle | L3 (hold or pump) | RT or RB | Shift | Period |
+| Stop / Reverse-hit brace | B | LT or B | C | Slash |
+| Body check (without puck) | Flick RS (or B) | LT or B | C | Slash |
+| Protect puck / Block shot | A / LB or Y | R3 | G | O |
+| Poke / Defensive Skill Stick | RB (tap poke, hold + RS sweep) | X | Space | N |
+| Stick lift | A or X | LB + X | Z + Space | B + N |
+| Pass (LB cancels) | RT | A | E | M |
+| Switch without puck | RT | A | E | M |
+| Saucer | RB | LB + RB | T | Y |
+| Bank | LB + RB | LB + RT | Z + T | B + Y |
+| Give-and-go | LB + RT | LB + A | Z + E | B + M |
+| Flip / Dump | Y (or RB + RS up) | Y | F | Comma |
+| Wrist / Snap / Slap shot | RS up / RS down→up (or X) | RS / X | Space | N |
+| Fake slap shot | R3 (or LB + X) | LB + X | Z + Space | B + N |
+| Deke modifier (with puck) | LB | LB | Z | B |
 
 Tap the modifier alone for a shoulder fake. For the following moves, hold the modifier and add the listed input. Return the stick to neutral between moves. Slow down before a difficult move. Hard cuts or contact can knock the puck loose.
 

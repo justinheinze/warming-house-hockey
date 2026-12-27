@@ -45,6 +45,20 @@ func run() -> void:
 		loops_ok = loops_ok and wav != null and wav.loop_mode == AudioStreamWAV.LOOP_FORWARD
 	check(loops_ok, "all continuous ambient and ice loops import with forward looping")
 
+	# Royalty-free Clubhouse Jukebox soundtrack loads all 5 tracks and rotates cleanly.
+	var jukebox_ok := sound.track_count() == PondAudio.SOUNDTRACK.size() and sound.track_count() >= 5
+	var t0: Dictionary = sound.current_track_info()
+	sound.next_track()
+	var t1: Dictionary = sound.current_track_info()
+	check(jukebox_ok and str(t0.get("title", "")) != "" and str(t0.get("artist", "")) != ""
+		and t0.get("path") != t1.get("path"),
+		"Clubhouse jukebox loads all %d royalty-free tracks and rotates without repeating" % sound.track_count())
+	var studio_ok := true
+	for key: String in ["organ_sting", "buzzer", "tick", "chime", "countdown", "power", "gasp", "cannon"]:
+		for stream: AudioStreamWAV in PondAudio.FX[key]:
+			studio_ok = studio_ok and stream.mix_rate == 44100 and stream.data.size() > 1000
+	check(studio_ok, "upgraded broadcast, organ, horn and UI cues all import at 44.1 kHz")
+
 	# --------------------------------------------- pause -> sound & saving --
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 	locker.path = SAVE

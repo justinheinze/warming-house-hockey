@@ -95,15 +95,16 @@ func run() -> void:
 	h.teleport(Vector3(-6, 0, 0), PI/2)
 	p.place(h.get_blade_position())
 	p.attach(h)
-	Input.action_press("stick_left")
+	var pfx: String = h.player.prefix
+	Input.action_press(pfx + "stick_left")
 	for i in 22:
 		await physics_frame
 	check(h.deke < -0.8, "deke")
-	Input.action_release("stick_left")
-	Input.action_press("stick_down")
+	Input.action_release(pfx + "stick_left")
+	Input.action_press(pfx + "stick_down")
 	for i in 78:
 		await physics_frame
-	Input.action_release("stick_down")
+	Input.action_release(pfx + "stick_down")
 	for i in 4:
 		await physics_frame
 	check(h.charge > 0.95, "full windup survives crossing neutral")
@@ -206,10 +207,13 @@ func run() -> void:
 	p._bury()
 	await tap(KEY_R)
 	p.velocity = Vector3.RIGHT * 4
-	Input.action_press("move_right")
-	Input.action_press("hustle")
+	var fpfx: String = game.human.player.prefix
+	Input.action_press(fpfx + "move_right")
+	Input.action_press(fpfx + "hustle")
 	for i in 92:
 		await process_frame
+	Input.action_release(fpfx + "move_right")
+	Input.action_release(fpfx + "hustle")
 	check(p.global_position.x > 2.0, "manual reset cancels pending reset")
 	p.place(Vector3.ZERO)
 	for i in 180:

@@ -413,7 +413,7 @@ func run() -> void:
 	moved.path = SAVE
 	check(moved.load_file() and moved.controls.key("shoot") == KEY_F and moved.controls.key("flip") == KEY_SPACE
 		and moved.controls.key("pass") == KEY_E, "moved keys are saved")
-	check("SHOOT|X   /   F   /   N" in "\n".join(FieldGuide.pages(false, keys)[3]) and "ONE-HAND TUCK|Y   /   Space   /   Comma" in "\n".join(FieldGuide.pages(false, keys)[1]),
+	check("tap X / F" in "\n".join(FieldGuide.pages(true, keys)[3]) and "ONE-HAND TUCK|Y   /   Space   /   Comma" in "\n".join(FieldGuide.pages(true, keys)[1]),
 		"the Field Guide shows the keys as they now are")
 	# A spare key goes when another control is given it: Up no longer skates.
 	await tap(KEY_ENTER)
@@ -429,8 +429,8 @@ func run() -> void:
 	for i in 7:
 		await tap(KEY_UP)
 	await tap(KEY_RIGHT)
-	check(menu.rows[0] == "SHOWING|GAMEPAD" and menu.rows.size() == Controls.BUTTONS.size() + 3 and menu.rows[3] == "SHOOT  •  POKE|X|key"
-		and menu.rows[6] == "HUSTLE  •  SAUCER|RB|key", "the gamepad list names what each button does in the layout in use")
+	check(menu.rows[0] == "SHOWING|GAMEPAD" and menu.rows.size() == Controls.BUTTONS.size() + 3 and menu.rows[3] == "SHOOT  •  STICK LIFT|X|key"
+		and menu.rows[6] == "SAUCER  •  POKE|RB|key", "the gamepad list names what each button does in the layout in use")
 	for i in 3:
 		await tap(KEY_DOWN)
 	await tap(KEY_ENTER)
@@ -441,7 +441,7 @@ func run() -> void:
 	check(keys.button("x") == "x" and "trade places" in menu.scout, "and so is a button that cannot be moved")
 	await tap(KEY_ENTER)
 	await hit(0, JOY_BUTTON_RIGHT_SHOULDER)
-	check(keys.button("x") == "rb" and keys.button("rb") == "x" and menu.rows[3] == "SHOOT  •  POKE|RB|key" and menu.rows[6] == "HUSTLE  •  SAUCER|X|key",
+	check(keys.button("x") == "rb" and keys.button("rb") == "x" and menu.rows[3] == "SHOOT  •  STICK LIFT|RB|key" and menu.rows[6] == "SAUCER  •  POKE|X|key",
 		"pressing another button trades the two")
 	var on_pad := func(action: String, index: int) -> bool:
 		return InputMap.action_get_events(action).any(func(e: InputEvent) -> bool: return e is InputEventJoypadButton and e.button_index == index)
@@ -489,8 +489,8 @@ func run() -> void:
 		wasd_shoot.append(event.physical_keycode)
 	check(wasd_shoot == [KEY_SPACE] and InputMap.action_get_events("seat1_move_up").size() == 1, "the WASD player is bound to the standard keys while the chosen ones crowd the arrows")
 	wasd.unbind_input()
-	check("PASS|A   /   E" in "\n".join(FieldGuide.pages(false, keys)[2]) and "SHOOT|RB   /   Up" in "\n".join(FieldGuide.pages(false, keys)[3])
-		and "MODIFIER|Hold LT" in "\n".join(FieldGuide.pages(false, keys)[1]), "the Field Guide follows the buttons as well")
+	check("PASS|A   /   E" in "\n".join(FieldGuide.pages(false, keys)[2]) and "tap RB / Up" in "\n".join(FieldGuide.pages(true, keys)[3])
+		and "MODIFIER|Hold LT" in "\n".join(FieldGuide.pages(true, keys)[1]), "the Field Guide follows the buttons as well")
 	# A save that has two controls on one key, or two jobs on one button, starts over.
 	var tangled := Controls.new()
 	tangled.from_dict({"key_shoot": KEY_E, "pad_x": "rb"})
@@ -500,7 +500,7 @@ func run() -> void:
 	check(menu.rows[menu.index] == "BACK", "down wraps to the end of the list")
 	await tap(KEY_UP)
 	await tap(KEY_ENTER)
-	check(not keys.changed() and menu.rows[3] == "SHOOT  •  POKE|X|key" and on_pad.call("shoot", JOY_BUTTON_X)
+	check(not keys.changed() and menu.rows[3] == "SHOOT  •  STICK LIFT|X|key" and on_pad.call("shoot", JOY_BUTTON_X)
 		and InputMap.action_get_events("move_up").size() == 4 and "back where the game" in menu.scout,
 		"Reset to Defaults puts every key and button back")
 	var back_home := Locker.new()

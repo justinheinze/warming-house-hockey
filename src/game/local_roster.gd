@@ -4,7 +4,7 @@ extends RefCounted
 ## last only for the current game. Solo uses a single unfiltered seat.
 var players: Array[LocalPlayer] = []
 var local := false
-var pro := false
+var pro := true
 var solo_role := SkateSkills.Role.TWO_WAY
 var capacity := 4
 var notice := ""
@@ -273,8 +273,8 @@ func help_text() -> String:
 		if player.device >= 0:
 			var on := func(id: String) -> String: return controls.button_name(id)
 			if pro:
-				lines.append("PAD    SHOOT  %s     PASS  %s     VISION  %s     HUSTLE  %s     STOP  %s" % [
-					on.call("x"), on.call("rt"), on.call("lt"), on.call("l3"), on.call("b")])
+				lines.append("PAD    SHOOT/HIT  RS     PASS/SWITCH  %s     POKE/SAUCE  %s     VISION  %s     HUSTLE  %s" % [
+					on.call("rt"), on.call("rb"), on.call("lt"), on.call("l3")])
 			else:
 				lines.append("PAD    SHOOT  %s     PASS  %s     VISION  %s     HUSTLE  %s     STOP  %s" % [
 					on.call("x"), on.call("a"), on.call("l3"), on.call("rt"), on.call("lt")])

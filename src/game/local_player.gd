@@ -10,7 +10,7 @@ const REMOTE := -4
 const COLORS := [Color("56ffe1"), Color("ff9d48"), Color("ff83d4"), Color("9ebaff")]
 const ACTIONS := ["move_left", "move_right", "move_up", "move_down", "shoot", "pass", "flip",
 	"hustle", "brake", "stick_left", "stick_right", "stick_up", "stick_down",
-	"vision", "guard", "modifier", "sauce", "special", "pad_rt", "pad_rb", "pad_a", "pad_y", "pad_x", "pad_lt"]
+	"vision", "guard", "modifier", "sauce", "special", "pad_rt", "pad_rb", "pad_a", "pad_y", "pad_x", "pad_lt", "pad_r3"]
 const SECOND_KEYS := [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_N, KEY_M, KEY_COMMA,
 	KEY_PERIOD, KEY_SLASH, KEY_7, KEY_9, KEY_8, KEY_0, KEY_U, KEY_O, KEY_B, KEY_Y, KEY_6]
 # Only replace the affected gamepad bindings. Keyboard and stick axes
@@ -18,7 +18,7 @@ const SECOND_KEYS := [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_N, KEY_M, KEY_C
 ## The button each takes on a Skill Stick pad, by the name Controls gives
 ## it. Empty means the control has no button of its own in that layout.
 const PRO_PAD := {"hustle": "l3", "brake": "b", "pass": "", "flip": "", "guard": "", "vision": "lt"}
-var pro := false
+var pro := true
 var role := SkateSkills.Role.TWO_WAY
 
 var slot: int

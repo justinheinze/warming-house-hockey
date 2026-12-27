@@ -137,9 +137,10 @@ func pieces() -> void:
 	var size := buffer.get_size()
 	buffer.seek(0)
 	var st := NetState.read_skater(buffer)
-	check(size == 45 and st.pos.distance_to(Vector3(s.global_position.x, 0.0, s.global_position.z)) < 0.002
+	check(size == NetState.SKATER_BYTES and st.pos.distance_to(Vector3(s.global_position.x, 0.0, s.global_position.z)) < 0.002
 		and absf(angle_difference(st.yaw, s.yaw)) < 0.001 and st.vel.distance_to(Vector3(s.velocity.x, 0.0, s.velocity.z)) < 0.01
-		and st.move == int(s.skills.move), "a skater crosses the wire in 45 bytes to the millimetre")
+		and st.move == int(s.skills.move) and st.slap_wind == s.slap_wind and st.dss == s.skills.dss,
+		"a skater crosses the wire in %d bytes to the millimetre" % NetState.SKATER_BYTES)
 	check(NetState.num("7", 3) == 3 and NetState.num(7.9, 3) == 7 and NetState.num(INF, 2.0) == 2.0 and NetState.num([], 1) == 1, "numbers off the wire are checked")
 
 	# Who lines up where, when people come and go during a game.
@@ -474,9 +475,10 @@ func guest() -> void:
 		game.camera.view = BroadcastCamera.View.ALWAYS_UP
 		report["up"] = game.camera.orientation() == int(me.team.attack_dir)
 		ahead = "move_up"
+	var pfx: String = me.player.prefix if me.player != null else ""
 	var pressed := Time.get_ticks_msec()
-	Input.action_press(ahead)
-	Input.action_press("hustle")
+	Input.action_press(pfx + ahead)
+	Input.action_press(pfx + "hustle")
 	var answered := -1
 	var last := {}
 	var worst := 0.0
@@ -486,8 +488,8 @@ func guest() -> void:
 		if answered < 0 and is_instance_valid(me) and (me.velocity.length() > 0.15 or absf(angle_difference(me.yaw, facing)) > 0.03):
 			answered = Time.get_ticks_msec() - pressed
 		worst = maxf(worst, biggest_step(last))
-	Input.action_release(ahead)
-	Input.action_release("hustle")
+	Input.action_release(pfx + ahead)
+	Input.action_release(pfx + "hustle")
 	report["lag_ms"] = answered
 	report["moved"] = absf(me.global_position.x - from.x) if is_instance_valid(me) else 0.0
 	report["ping"] = net.rtt
@@ -495,17 +497,17 @@ func guest() -> void:
 	if role == "laggy":
 		# Turn about for a while, stop, and see where the host has the skater.
 		for way: String in ["move_down", "move_right", "move_up"]:
-			Input.action_press(way)
+			Input.action_press(pfx + way)
 			var turn_until := Time.get_ticks_msec() + 900
 			while Time.get_ticks_msec() < turn_until:
 				await process_frame
 				worst = maxf(worst, biggest_step(last))
-			Input.action_release(way)
+			Input.action_release(pfx + way)
 		# Dig in and stop, so that where the skater is doesn't depend on when
 		# it is asked.
-		Input.action_press("brake")
+		Input.action_press(pfx + "brake")
 		await seconds(1.6)
-		Input.action_release("brake")
+		Input.action_release(pfx + "brake")
 		await seconds(1.0)
 		report["miss"] = net.stats.miss
 		var mine := game.human as Skater
@@ -544,11 +546,11 @@ func guest() -> void:
 			if net.held and is_instance_valid(mine) and not report.has("held_done"):
 				if held_from == Vector3.INF:
 					held_from = mine.global_position
-					Input.action_press("move_up")
+					Input.action_press(pfx + "move_up")
 				report["held_moved"] = maxf(float(report.get("held_moved", 0.0)), mine.global_position.distance_to(held_from))
 			elif held_from != Vector3.INF and not report.has("held_done"):
 				report["held_done"] = true
-				Input.action_release("move_up")
+				Input.action_release(pfx + "move_up")
 			seen.heat = seen.heat or (game.arcade != null and game.arcade.heat(game.away) > 20.0)
 			if game.arcade != null:
 				for child in game.arcade.get_children():
@@ -604,11 +606,12 @@ func late() -> void:
 	# a skater who is already deep in the other end.
 	var from := me.global_position
 	var inward := "move_left" if from.x > 0.0 else "move_right"
-	Input.action_press(inward)
-	Input.action_press("hustle")
+	var lpfx: String = me.player.prefix if me.player != null else ""
+	Input.action_press(lpfx + inward)
+	Input.action_press(lpfx + "hustle")
 	await seconds(2.2)
-	Input.action_release(inward)
-	Input.action_release("hustle")
+	Input.action_release(lpfx + inward)
+	Input.action_release(lpfx + "hustle")
 	report["moved"] = me.global_position.distance_to(from) if is_instance_valid(me) else 0.0
 	report["snaps"] = net.stats.snaps
 	write_report()
