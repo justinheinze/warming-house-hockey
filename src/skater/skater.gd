@@ -101,6 +101,7 @@ var slap_wind := false
 const DOWNSWING := 8.0 / 60.0
 var _charge_limit := 1.0
 var _strike_velocity := Vector3.ZERO
+var _strike_point := Vector3.ZERO
 
 var stick_input := 0.0
 var deke := 0.0
@@ -262,6 +263,16 @@ func _physics_process(dt: float) -> void:
 
 	skills.tick(self, dt)
 	var wish := Vector3(intent_move.x, 0.0, intent_move.y)
+	# On an automatic switch, the old pass direction is still held. Coast
+	# on the receiver's line until the player steers, brakes or takes the pass.
+	if is_human and _free_puck != null and _free_puck.pass_target == self and _free_puck.inherited_aim != Vector2.ZERO:
+		# A controller earlier in the tick can still have its last CPU input.
+		var switching := Engine.get_physics_frames() == control_frame
+		var steering := intent_move.normalized().dot(_free_puck.inherited_aim) < 0.95
+		if not switching and (intent_brake or steering):
+			_free_puck.inherited_aim = Vector2.ZERO
+		elif _free_puck.pass_age < 0.55:
+			wish = Vector3.ZERO
 	var wish_len := minf(wish.length(), 1.0)
 	var has_wish := wish_len > 0.05
 	var wish_dir := wish.normalized() if has_wish else Vector3.ZERO
@@ -609,7 +620,12 @@ func release_shot(one_timer := false, bonus_power := 0.0) -> void:
 	charge = 0.0
 	if puck == null:
 		return
-	var dir := aim_direction()
+	var raw := _shot_input()
+	var origin := puck.global_position
+	var level := _assist(true)
+	var line := _shot_opening(origin, raw)
+	var pull := _shot_pull(line, raw, level)
+	var dir := raw.slerp(line.normalized(), pull) if pull > 0 else raw
 	var speed := lerpf(shot_speed_min, shot_speed_max, power)
 	var backhand := not was_slap and deke * stick_side < -0.35
 	skills.shot = "WRIST"
@@ -649,10 +665,19 @@ func release_shot(one_timer := false, bonus_power := 0.0) -> void:
 	# Repeatable drift toward the direction of travel rewards setting the edges.
 	if is_human:
 		var bias := -1.0 if velocity.dot(dir.cross(Vector3.UP)) > 0 else 1.0
-		dir = dir.rotated(Vector3.UP, bias * (1.0 - skills.accuracy) * 0.063)
+		var drift := bias * (1.0 - skills.accuracy) * 0.063
+		if pull > 0 and level >= Controls.Assist.STANDARD:
+			# A clean stride benefits most. A bump or hard stop still spoils the release.
+			drift *= 1.0 - pull * skills.accuracy * (0.70 if level == Controls.Assist.STRONG else 0.38)
+		dir = dir.rotated(Vector3.UP, drift)
 	skills.shot_side = -1.0 if backhand and not loaded and not one_timer else 1.0
 	var shot_velocity := dir * (speed + maxf(0.0, velocity.dot(dir)) * 0.4)
 	if was_slap and not one_timer and not backhand:
+		# Commit the actual line (including skating error) at release. The
+		# blade can travel a metre sideways before a slap shot makes contact.
+		_strike_point = Vector3.ZERO
+		if pull > 0.5 and absf(dir.x) > 0.1:
+			_strike_point = origin + dir * (line.x / dir.x)
 		_strike_velocity = shot_velocity
 		skills.shot_follow = 0.0
 		skills.slap_swing = 1.0
@@ -661,6 +686,11 @@ func release_shot(one_timer := false, bonus_power := 0.0) -> void:
 
 
 func _strike(shot_velocity: Vector3) -> void:
+	if _strike_point != Vector3.ZERO:
+		var to := (_strike_point - puck.global_position).slide(Vector3.UP)
+		if to.x * shot_velocity.x > 0 and to.angle_to(shot_velocity) < deg_to_rad(25.0):
+			shot_velocity = to.normalized() * shot_velocity.length()
+		_strike_point = Vector3.ZERO
 	var loaded := skills.shot == "CANNON"
 	if loaded:
 		cannon = 0.0
@@ -674,96 +704,145 @@ func _strike(shot_velocity: Vector3) -> void:
 enum Pass { FLAT, SAUCER, BANK, GIVE_GO }
 
 
+func _assist(shooting: bool) -> Controls.Assist:
+	if not is_human:
+		return Controls.Assist.LIGHT
+	var level := Controls.Assist.AUTO
+	if player.pad != null:
+		level = player.pad.assist(shooting) as Controls.Assist
+	elif Controls.live != null:
+		level = Controls.live.shot_assist if shooting else Controls.live.pass_assist
+	if level == Controls.Assist.AUTO:
+		return Controls.Assist.STRONG if Arcade.live != null else Controls.Assist.STANDARD
+	return level
+
+
 func pass_puck(power := 0.0, kind := Pass.FLAT) -> void:
 	if puck == null or skills.stick_lock > 0:
 		return
-	var mate := pick_pass_target()
-	if mate != null:
-		pass_to(mate, power, kind)
-		return
-	var dir := _stick_direction()
-	var speed := pass_speed + power * 8 + maxf(0.0, velocity.dot(dir)) * 0.4
-	if kind == Pass.BANK:
-		dir.z += 1.3 if global_position.z >= 0 else -1.3
-		dir = dir.normalized()
-	_follow = 0.6
-	skills.pass_kind = kind
-	skills.pass_follow = 1.0
-	_launch(dir * speed + Vector3.UP * (3.3 if kind == Pass.SAUCER else 0.0), true)
+	pass_to(pick_pass_target(kind), power, kind)
 
 
+## A null receiver plays the puck into space along the stick.
 func pass_to(mate: Skater, power := 0.0, kind := Pass.FLAT) -> void:
-	if puck == null or mate == null or mate == self or skills.stick_lock > 0:
+	if puck == null or mate == self or skills.stick_lock > 0:
 		return
 	_follow = 0.6
 	skills.pass_kind = kind
 	skills.pass_follow = 1.0
 	var p := puck
-	var origin := p.global_position
-	var dist := origin.distance_to(mate.global_position)
-	var speed := clampf(9.0 + dist * 0.75, 11.0, 19.0) + clampf(power, 0, 1) * 7.0
-	var touch := skills.role == SkateSkills.Role.PLAYMAKER
-	var lead := mate.global_position + mate.velocity * minf(1.2, dist / speed) * (1.0 if touch else 0.84)
-	lead.x = clampf(lead.x, -p.rink_half.x + 0.6, p.rink_half.x - 0.6)
-	lead.z = clampf(lead.z, -p.rink_half.y + 0.6, p.rink_half.y - 0.6)
-	var dir := lead - origin
-	dir.y = 0
-	var arc := 0.0
+	var level := _assist(false)
+	var launch := pass_velocity(mate, power, kind)
 	if kind == Pass.SAUCER:
-		arc = minf(3.8, p.gravity * dir.length() / speed * 0.46)
 		skills.notify("SAUCER")
 	elif kind == Pass.BANK:
-		# Unfold the path at the nearer bank. Snow slows the normal
-		# component more than the tangential one on the second leg.
-		var side := 1.0 if origin.z + lead.z >= 0 else -1.0
-		var wall := side * (p.rink_half.y - Puck.RADIUS)
-		dir.z = wall - origin.z + (wall - lead.z) * 0.92 / maxf(p.restitution, 0.1)
-		speed = maxf(22.0, speed + 5.0)
 		skills.notify("BANK")
-	elif kind == Pass.GIVE_GO:
+	elif kind == Pass.GIVE_GO and mate != null:
 		mate.skills.return_to = self
 		mate.skills.return_time = 2.5
 		skills.cut_time = 2.5
 		skills.notify("GIVE & GO")
-	_launch(dir.normalized() * speed + Vector3.UP * arc, true)
-	p.pass_target = mate
-	p.pass_bank = kind == Pass.BANK
-	pass_made.emit(mate)
+	_launch(launch, true)
+	if mate != null:
+		p.pass_target = mate
+		p.pass_assist = level
+		p.pass_bank = kind == Pass.BANK
+		pass_made.emit(mate)
 
 
-## The teammate a pass would go to right now, or null.
-func pick_pass_target() -> Skater:
+## Preview and release share the same path. Once launched the puck is free.
+func pass_velocity(mate: Skater, power: float, kind: int) -> Vector3:
+	if mate == null:
+		var raw := _stick_direction()
+		var pace := pass_speed + power * 8 + maxf(0.0, velocity.dot(raw)) * 0.4
+		if kind == Pass.BANK:
+			raw.z += 1.3 if global_position.z >= 0 else -1.3
+		return raw.normalized() * pace + Vector3.UP * (3.3 if kind == Pass.SAUCER else 0.0)
+	var origin := puck.global_position
+	var dist := origin.distance_to(mate.global_position)
+	var speed := clampf(9.0 + dist * 0.75, 11.0, 19.0) + clampf(power, 0, 1) * 7.0
+	var touch := skills.role == SkateSkills.Role.PLAYMAKER
+	var travel := minf(1.2, dist / speed) * (1.0 if touch else 0.84)
+	var level := _assist(false)
+	if level >= Controls.Assist.STANDARD and kind != Pass.BANK:
+		# Crisp taps, same top speed. Solve twice for a moving receiver, allowing
+		# for the puck slowing on the ice and the receiver coasting between strides.
+		speed += (2.4 if level == Controls.Assist.STRONG else 1.2) * (1.0 - power)
+		for i in 2:
+			var run := origin.distance_to(mate.global_position + mate.velocity * travel)
+			var pace := speed - (0.5 * puck.ice_friction * travel if kind != Pass.SAUCER else 0.0)
+			travel = minf(1.45, run / pace)
+		if not touch:
+			travel *= 1.0 - mate.coast_drag * travel * 0.5
+	var lead := mate.global_position + mate.velocity * travel
+	lead.x = clampf(lead.x, -puck.rink_half.x + 0.6, puck.rink_half.x - 0.6)
+	lead.z = clampf(lead.z, -puck.rink_half.y + 0.6, puck.rink_half.y - 0.6)
+	var dir := lead - origin
+	dir.y = 0
+	var arc := 0.0
+	if kind == Pass.SAUCER:
+		arc = minf(3.8, puck.gravity * dir.length() / speed * 0.46)
+	elif kind == Pass.BANK:
+		# Unfold the path at the nearer bank. Snow slows the normal
+		# component more than the tangential one on the second leg.
+		var wall := (1.0 if origin.z + lead.z >= 0 else -1.0) * (puck.rink_half.y - Puck.RADIUS)
+		dir.z = wall - origin.z + (wall - lead.z) * 0.92 / maxf(puck.restitution, 0.1)
+		speed = maxf(22.0, speed + 5.0)
+	return dir.normalized() * speed + Vector3.UP * arc
+
+
+## Aim at the jersey. Rank the teammates inside the cone by direction,
+## distance and how open their lanes will be.
+func pick_pass_target(kind := Pass.FLAT) -> Skater:
 	if team == null:
 		return null
+	var level := _assist(false)
+	var cone := 52.0
+	if level >= Controls.Assist.STANDARD:
+		cone = 105.0 if level == Controls.Assist.STRONG else 78.0
 	var dir := _stick_direction()
 	var aimed := intent_move.length() > 0.35
-	var best: Skater = null
-	# Holding the stick over picks someone in that direction. Without it, the
-	# pass goes to whoever is best placed, even behind.
-	var best_score := deg_to_rad(55.0) if aimed else INF
+	var best: Skater
+	var best_score := INF
+	var origin := puck.global_position if puck != null else global_position
 	for mate in team.skaters:
-		if mate == self:
+		if mate == self or mate.frozen or mate.helpless() or mate.skills.stick_lock > 0:
 			continue
-		var to := mate.global_position - global_position
-		to.y = 0.0
+		var to := (mate.global_position - global_position).slide(Vector3.UP)
 		var dist := to.length()
-		if dist < 2.0 or dist > 34.0:
+		if dist < 1.2 or dist > 34.0:
 			continue
-		# Mostly about the angle; distance only breaks ties.
-		var score := dir.angle_to(to) + dist * 0.008
-		if not aimed:
-			# Avoid passing through a defender when an open lane exists.
-			for foe in all:
-				if foe.team == team:
-					continue
-				var offset := foe.global_position - global_position
-				var along := offset.dot(to) / to.length_squared()
-				if along > 0.0 and along < 1.0 and (offset - to * along).length() < 1.1:
-					score += 1.35
+		var angle := dir.angle_to(to)
+		if aimed and angle > deg_to_rad(cone):
+			continue
+		var score := angle + dist * 0.009 if aimed else angle * 0.32 + dist * 0.036
+		if kind != Pass.BANK and (not aimed or level >= Controls.Assist.STANDARD):
+			var lane := mate.global_position + mate.velocity * minf(dist / 17.0, 1.0) - origin
+			var risk := _lane_risk(origin, lane, kind == Pass.SAUCER)
+			# Let a decisive stick override coverage. Neutral prefers an open lane.
+			score += risk * (smoothstep(0.0, 0.38, angle) * 0.58 if aimed else 1.65)
+		if skills.pass_held and mate == skills.pass_lock and level >= Controls.Assist.STANDARD:
+			score -= 0.14
 		if score < best_score:
 			best_score = score
 			best = mate
 	return best
+
+
+func _lane_risk(origin: Vector3, lane: Vector3, saucer: bool) -> float:
+	var risk := 0.0
+	var length_sq := maxf(0.01, lane.length_squared())
+	for foe in all:
+		if foe.team == team or foe.frozen or foe.helpless():
+			continue
+		var offset := foe.global_position - origin
+		var along := clampf(offset.dot(lane) / length_sq, 0.0, 1.0)
+		var gap := (offset - lane * along).length()
+		var cover := 1.0 - smoothstep(0.55, 1.6, gap)
+		if saucer and along > 0.15 and along < 0.78:
+			cover *= 0.2
+		risk = maxf(risk, cover)
+	return risk
 
 
 ## Jab the stick at the puck. Knocks it off an opponent's stick if it connects.
@@ -780,8 +859,7 @@ func poke() -> void:
 func lose_puck(recover_seconds: float) -> void:
 	if skills.move != SkateSkills.Move.LOOSE:
 		skills.move = SkateSkills.Move.NONE
-	skills.pass_held = false
-	skills.pass_load = 0.0
+	skills.clear_pass()
 	_pickup_cooldown = maxf(_pickup_cooldown, recover_seconds)
 	cancel_charge()
 
@@ -789,6 +867,7 @@ func lose_puck(recover_seconds: float) -> void:
 func cancel_charge() -> void:
 	skills.slap_swing = 0.0
 	_strike_velocity = Vector3.ZERO
+	_strike_point = Vector3.ZERO
 	_charging = false
 	slap_wind = false
 	charge = 0.0
@@ -812,6 +891,7 @@ func teleport(to: Vector3, new_yaw: float) -> void:
 	slap_wind = false
 	_charge_limit = 1.0
 	_strike_velocity = Vector3.ZERO
+	_strike_point = Vector3.ZERO
 	_poke_time = 0
 	_poke_cooldown = 0
 	_pickup_cooldown = 0
@@ -848,39 +928,56 @@ func flip_puck() -> void:
 	skills.shot = "FLIP"
 	skills.shot_side = 1.0
 	skills.accuracy = 1.0
-	_launch(aim_direction() * 10.0 + Vector3.UP * 6.5)
+	_launch(_shot_input() * 10.0 + Vector3.UP * 6.5)
 
 
-## Where a shot would go right now: the stick direction if held, otherwise where
-## the skater faces, nudged toward a goal mouth if one is nearly lined up.
-func aim_direction() -> Vector3:
+func _shot_input() -> Vector3:
 	var dir := _stick_direction()
-	if skills.vision and dir.dot(facing()) <= 0.05:
-		dir = facing()
-	# The assist is for thumbs on a stick. Computer skaters aim for themselves.
-	if not is_human:
-		return dir
+	return facing() if skills.vision and dir.dot(facing()) <= 0.05 else dir
+
+
+## Select the opening nearest the stick, from the front of the goal only.
+## Practice allows either end. AI and deliberate dumps keep their own aim.
+func _shot_opening(origin: Vector3, dir: Vector3) -> Vector3:
+	if not is_human or team == null:
+		return Vector3.ZERO
+	var goal := team.target_goal
+	if practice and dir.x * team.attack_dir < 0:
+		goal = team.own_goal
+	if goal == null or (origin - goal.global_position).dot(goal.front_normal()) < 0.5:
+		return Vector3.ZERO
+	var offset := goal.global_basis.z * Goal.MOUTH_OFFSET
+	var center := (goal.global_position - origin).slide(Vector3.UP)
+	var left := center + offset
+	var right := center - offset
+	return left if dir.dot(left.normalized()) >= dir.dot(right.normalized()) else right
+
+
+func _shot_pull(line: Vector3, dir: Vector3, level: Controls.Assist) -> float:
+	if line == Vector3.ZERO:
+		return 0.0
+	var angle := rad_to_deg(dir.angle_to(line))
+	if level == Controls.Assist.LIGHT:
+		return aim_assist_strength if angle < aim_assist_cone_deg else 0.0
+	var strong := level == Controls.Assist.STRONG
+	var distance_fade := smoothstep(7.5, 23.5, line.length())
+	var cone := lerpf(42.0 if strong else 26.0, aim_assist_cone_deg, distance_fade)
+	var center := 0.970 if strong else 0.956
+	if skills.role == SkateSkills.Role.SNIPER:
+		center = lerpf(center, 1.0, 0.5)
+	# Ease out at the edge so steering wide for a rebound stays possible.
+	var strength := lerpf(center, aim_assist_strength, distance_fade)
+	return strength * (1.0 - smoothstep(cone * 0.62, cone, angle))
+
+
+## The same guided line as the release, before skating and contact error.
+func aim_direction() -> Vector3:
+	var raw := _shot_input()
 	var origin := puck.global_position if puck != null else get_blade_position()
-	var best_angle := deg_to_rad(aim_assist_cone_deg)
-	var best_dir := Vector3.ZERO
-	for node in get_tree().get_nodes_in_group(&"goals"):
-		var goal := node as Goal
-		if team != null and not practice and goal != team.target_goal:
-			continue
-		var normal := goal.front_normal()
-		for mouth in goal.mouth_targets():
-			var to := mouth - origin
-			to.y = 0.0
-			# Only from in front of the goal face.
-			if to.dot(normal) > -0.5:
-				continue
-			var angle := dir.angle_to(to)
-			if angle < best_angle:
-				best_angle = angle
-				best_dir = to.normalized()
-	if best_dir != Vector3.ZERO:
-		dir = dir.slerp(best_dir, aim_assist_strength).normalized()
-	return dir
+	var level := _assist(true)
+	var line := _shot_opening(origin, raw)
+	var pull := _shot_pull(line, raw, level)
+	return raw.slerp(line.normalized(), pull) if pull > 0 else raw
 
 
 ## The stick direction if it is held over, otherwise where the skater faces.
@@ -968,16 +1065,22 @@ func _try_pickup() -> void:
 	var reach := pickup_radius * (Arcade.RALLY_HANDS if rally > 0.0 else 1.0)
 	if skills.vision and p.last_touch != null and p.last_touch.team != team:
 		reach *= 1.18
-	if to_blade > reach and to_feet > 0.55:
+	var intended := p.pass_target == self
+	var feet_reach := 0.55
+	var hands := 0.0
+	if intended and p.pass_assist >= Controls.Assist.STANDARD:
+		hands = 1.0 if p.pass_assist == Controls.Assist.STRONG else 0.55
+		reach += hands * 0.34
+		feet_reach += hands * 0.34
+	if to_blade > reach and to_feet > feet_reach:
 		return
 	var closing := (p.velocity - velocity).length()
-	var intended := p.pass_target == self
 	# Don't vacuum up a teammate's pass while it is travelling to its target.
 	if not intended and p.pass_target != null and p.pass_target.team == team and p.velocity.length() > 4:
 		return
 	var limit := catch_speed
 	if intended:
-		limit *= 1.52 - 0.25 * scrape - 0.14 * float(facing().dot(p.velocity.normalized()) > 0.55)
+		limit *= 1.52 + hands * 0.18 - 0.25 * scrape - 0.14 * float(facing().dot(p.velocity.normalized()) > 0.55)
 	if closing < limit:
 		var action := skills.queued if intended else ""
 		skills.queued = ""

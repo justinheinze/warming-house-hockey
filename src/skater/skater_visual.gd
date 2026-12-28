@@ -49,6 +49,7 @@ static var _target_frame := -1
 static var ELBOW_COS := PackedFloat32Array()
 static var ELBOW_SIN := PackedFloat32Array()
 static var _pass_targets := {}
+static var _pass_aim := Vector3.ZERO
 static var _incoming_target: Skater = null
 static var _breath_mesh: QuadMesh
 
@@ -816,8 +817,8 @@ func _process(dt: float) -> void:
 		_blink_in = 3.65 + 0.68 * sin(_breath_phase + skater.number)
 	_update_breath(dt, skill)
 	_update_expressions(dt, quick, snappy, move, arc, celly_t)
-	_update_aim_line()
 	_update_ring(skill)
+	_update_aim_line()
 
 
 func _update_expressions(dt: float, quick: float, snappy: float, move: int, arc: float, celly_t: float) -> void:
@@ -884,13 +885,20 @@ func _refresh_pass_targets() -> void:
 		return
 	_target_frame = frame
 	_pass_targets.clear()
+	_pass_aim = Vector3.ZERO
 	_incoming_target = null
 	if _puck == null or not is_instance_valid(_puck):
 		_puck = get_tree().get_first_node_in_group(&"puck") as Puck
 	for s in Skater.all:
 		if not is_instance_valid(s) or not s.is_human or s.frozen or s.puck == null or s.is_charging():
 			continue
-		var mate := s.pick_pass_target()
+		var mate: Skater
+		if s.skills.pass_held and s.net_mode == Skater.Net.PUPPET:
+			mate = s.skills.pass_lock
+		else:
+			mate = s.pick_pass_target(s.skills.pass_kind if s.skills.pass_held else Skater.Pass.FLAT)
+		if s.skills.pass_held:
+			_pass_aim = s.pass_velocity(mate, s.skills.pass_load, s.skills.pass_kind).slide(Vector3.UP).normalized()
 		if is_instance_valid(mate):
 			var col: Color = LocalPlayer.COLORS[s.player.slot] if (s.player.device != LocalPlayer.SOLO or s.player.online) else Color("56ffde")
 			_pass_targets[mate] = col
@@ -927,10 +935,16 @@ func _update_ring(skill: SkateSkills) -> void:
 				pulse = 0.5 + 0.5 * sin(t * 14.0)
 		elif skater == _incoming_target:
 			pulse = 0.55 + 0.45 * sin(t * 18.0)
+		elif _pass_targets.has(skater):
+			pulse = 0.38 + 0.22 * sin(t * 9.0)
 		var aim_show := 0.0
 		var aim_angle := 0.0
 		if not skater.frozen and skater.down <= 0.0:
-			var world_aim := skater.aim_direction() if (skater.puck != null or skater.is_charging()) else skater.facing()
+			var world_aim := skater.facing()
+			if skill.pass_held and skater.puck != null:
+				world_aim = _pass_aim
+			elif skater.puck != null or skater.is_charging():
+				world_aim = skater.aim_direction()
 			var local_aim := world_aim.rotated(Vector3.UP, -rotation.y)
 			aim_angle = atan2(local_aim.x, local_aim.z)
 			if skater.is_charging() or skill.pass_held:
@@ -952,7 +966,7 @@ func _update_ring(skill: SkateSkills) -> void:
 		_ring.visible = true
 		var is_incoming := skater == _incoming_target
 		var lock_col: Color = _pass_targets.get(skater, Color("56ffde"))
-		lock_col.a = 0.88 if is_incoming else 0.64
+		lock_col.a = 0.95 if is_incoming else 0.82
 		ring_mat.set_shader_parameter(&"ring_color", lock_col)
 		ring_mat.set_shader_parameter(&"mode", 3)
 		ring_mat.set_shader_parameter(&"meter", -1.0)
@@ -968,7 +982,7 @@ func _update_ring(skill: SkateSkills) -> void:
 		_action.position.y = 2.62 if _badge.visible else 2.18
 		_action.text = skill.note if skill.note_time > 0 else SkateSkills.ROLES[skill.role]
 		if skill.pass_held:
-			_action.text = "PASS   %d%%" % roundi(skill.pass_load * 100)
+			_action.text = "%s   %d%%" % ["SAUCER" if skill.pass_kind == Skater.Pass.SAUCER else "PASS", roundi(skill.pass_load * 100)]
 
 
 static func _is_heavy_shot(kind: String) -> bool:
@@ -1941,17 +1955,20 @@ func _update_breath(dt: float, skill: SkateSkills) -> void:
 
 
 func _update_aim_line() -> void:
-	_aim_line.visible = skater.is_human and skater.is_charging() and skater.puck != null
+	var passing := skater.skills.pass_held and _pass_aim != Vector3.ZERO and not _pass_targets.is_empty()
+	_aim_line.visible = skater.is_human and skater.puck != null and (skater.is_charging() or passing)
 	if not _aim_line.visible:
 		return
 	var from := skater.puck.render_position()
 	from.y = 0.03
-	var reach := 1.8 + 5.4 * skater.charge
-	var dir := skater.aim_direction()
-	var x := Vector3.UP.cross(dir)
-	_aim_line.global_transform = Transform3D(Basis(x, Vector3.UP, dir * reach), from + dir * (reach * 0.5 + 0.22))
+	var reach := 1.12 if passing else 1.8 + 5.4 * skater.charge
+	var dir := _pass_aim if passing else skater.aim_direction()
+	var x := Vector3.UP.cross(dir) * (2.1 if passing else 1.0)
+	var gap := 0.66 if passing else 0.22
+	_aim_line.global_transform = Transform3D(Basis(x, Vector3.UP, dir * reach), from + dir * (reach * 0.5 + gap))
 	var mat := _aim_line.material_override as ShaderMaterial
 	if mat != null:
+		mat.set_shader_parameter(&"passing", passing)
 		mat.set_shader_parameter(&"charge", skater.charge)
 		mat.set_shader_parameter(&"phase", Time.get_ticks_msec() * 0.001)
 

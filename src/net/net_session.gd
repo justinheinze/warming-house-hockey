@@ -148,6 +148,9 @@ class Snap:
 	var puck: NetState.PuckState
 	var skaters: Array = []
 	var seats := {}
+	var pass_target := -1
+	var pass_age := 0.0
+	var inherited_aim := Vector2.ZERO
 
 
 class SeatState:
@@ -1033,6 +1036,16 @@ func _write_snap() -> PackedByteArray:
 		out.put_u8(NetState._u8(s._braking, 1.0))
 		out.put_u8(NetState._u8(s._start_time, 2.55))
 		out.put_16(NetState._s16(s.skills._side_step, 1000.0))
+	# Optional tail so older snapshots and the fixed-size skater records
+	# still work. Only send the switch direction while a pass is in flight.
+	var puck := game.puck
+	if puck.carrier != null and puck.carrier.skills.pass_held:
+		out.put_8(_skaters.find(puck.carrier.skills.pass_lock))
+	elif puck.state == Puck.State.FREE and puck.pass_target != null:
+		out.put_8(_skaters.find(puck.pass_target))
+		out.put_u8(NetState._u8(puck.pass_age, 2.55))
+		out.put_8(NetState._s8(puck.inherited_aim.x, 1.0))
+		out.put_8(NetState._s8(puck.inherited_aim.y, 1.0))
 	return out.data_array
 
 
@@ -1104,6 +1117,13 @@ func _read_snap(body: PackedByteArray) -> void:
 			if not (who.pos.is_finite() and who.vel.is_finite() and is_finite(who.yaw)):
 				return
 		snap.seats[slot] = who
+	if data.get_available_bytes() >= 1:
+		var target := data.get_8()
+		if target >= 0 and target < count:
+			snap.pass_target = target
+		if data.get_available_bytes() >= 3:
+			snap.pass_age = data.get_u8() * 0.01
+			snap.inherited_aim = Vector2(data.get_8(), data.get_8()) / 127.0
 	if not is_finite(snap.clock):
 		return
 	_snaps.append(snap)
@@ -1224,6 +1244,17 @@ func _show(a: Snap, b: Snap, t: float, newest: Snap, dt: float) -> void:
 			_handed_back = null
 		NetState.pose(s, a.skaters[i], b.skaters[i], t, dt, b.puck)
 	_show_puck(a.puck, b.puck, t, dt)
+	# Control switches on the newest snapshot. Predict the same brief glide
+	# as the host even while the puck is still being drawn a few ticks behind.
+	var puck := game.puck
+	var target: Skater = _skaters[newest.pass_target] if newest.pass_target >= 0 else null
+	puck.pass_target = target if newest.puck.state == Puck.State.FREE else null
+	puck.pass_age = newest.pass_age
+	puck.inherited_aim = newest.inherited_aim
+	if puck.pass_target != null:
+		puck.pass_target._free_puck = puck
+	if puck.carrier != null:
+		puck.carrier.skills.pass_lock = target if newest.puck.state == Puck.State.CARRIED else null
 	if now.score != _score:
 		_score = now.score
 		game.net_score(now.score.x, now.score.y)

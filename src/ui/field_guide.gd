@@ -37,7 +37,7 @@ static func pages(pro: bool, controls: Controls = null) -> Array:
 		["MOVE THE PUCK",
 			"CONTROLS|Gamepad    /    WASD    /    Arrow keys",
 			"PASS|%s   /   %s   /   M      •      Hold for power, %s cancels" % [b.call("rt" if pro else "a"), k.call("pass"), mod_pad],
-			"LEAD PASS|Aim at a moving teammate or let go for an open lane",
+			"LEAD PASS|Aim toward a teammate or center for an open lane",
 			"SAUCER|%s   /   %s   /   Y      •      Lift over a stick" % [
 				b.call("rb") if pro else "%s + %s" % [mod_pad, b.call("rb")], k.call("sauce")],
 			"BANK|%s + %s   /   %s + %s   /   B + Y      •      Off the side bank" % [
@@ -54,7 +54,7 @@ static func pages(pro: bool, controls: Controls = null) -> Array:
 			"FAKE SLAP SHOT|%s   /   %s + %s   /   B + N" % [
 				b.call("r3") if pro else "%s + %s" % [mod_pad, b.call("x")], mod_key, k.call("shoot")],
 			"ONE-TIMER|Pull %s down or tap shoot as a pass arrives" % hands,
-			"AIM|%s stick / movement aims corners — set your edges first" % ("Right" if set.swapped() else "Left")],
+			"AIM|%s stick / movement picks a pocket. Tune assists in Settings" % ("Right" if set.swapped() else "Left")],
 		["ARCADE RULES",
 			"HOW|Game setup      •      RULES      •      ARCADE",
 			"HEAT|Passes, shots, steals and hits fill your team's meter",

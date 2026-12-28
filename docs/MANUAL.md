@@ -41,6 +41,7 @@ The game launches in fullscreen (press **F11** or **Alt+Enter** anytime to toggl
 - **Camera** offers **Always Up** (your team attacks up), **Broadcast** (Home attacks right) and **End Ice** (Home attacks up). Always Up follows the first local player on a shared screen and keeps the same direction through turnovers. Skating, aiming and defensive reach follow the screen. Shot and deke gestures stay the same. Each online player can choose a view independently.
 - **Gamepad** selects a saved layout for the pads on this machine. Open the **Controls** tab to edit it.
 - **HUD Size** on **Large** draws the scoreboard, captions and prompts a quarter bigger, for a small screen or a far couch. The menus already fit the window.
+- **Pass Assist** and **Shot Assist** each offer **Auto**, **Light**, **Standard** and **Strong**. Auto uses Standard in Pond Rules and Strong in Arcade. Light keeps a narrow aim window. Try Strong for easier cross-ice passes or more help finding a goal opening. You can change either setting during a pause.
 
 ### Picture
 
@@ -265,7 +266,9 @@ In either lobby everybody picks their own **Side** and **Role**. Two friends on 
 
 In solo play the white ring marks your skater. It turns mint when you have the puck. Hold the stick to the side opposite your natural shooting side for a softer backhand. Charge reaches full power in 0.6 seconds. Let the right stick settle in neutral to cancel a windup.
 
-Aim a pass with your movement direction or release the stick for an automatic target. In solo play, control transfers to the intended receiver, then follows whichever teammate gains possession. A pass counts as completed when its intended target collects it. Shots include flips and misses. Possession measures time carrying the puck. A fast shot leaves a short gold trail.
+Point the movement stick roughly toward a teammate, or center it to favor an open lane. Hold pass to see the selected receiver and two short arrows showing where the puck will go. Steer to change the target. A pass without a target goes into space.
+
+In solo play, control transfers to the intended receiver. With Standard or Strong assist, the receiver briefly glides along their current path if you keep holding the original pass direction. Change direction or brake to take over immediately. A pass counts as completed when its intended target collects it. Shots include flips and misses. Possession measures time carrying the puck. A fast shot leaves a short gold trail.
 
 ## Skills & Controls
 
@@ -299,6 +302,8 @@ Push from a standstill for a fast start. Turn at speed to cross over. The outer 
 **Skill Stick** is the default. Choose another preset in **Settings → Game → Gamepad**, **Settings → Controls** or **Skills & Drills**. LS and RS are the left and right sticks. L3 and R3 mean clicking them.
 
 Flick the shooting stick up for a snap shot. Hold it sideways and roll up for a wrist shot or backhand. Queue a one-timer while the pass is coming to you to strike on arrival.
+
+Steer toward either opening with the movement stick. Shot Assist guides the release toward the opening closest to your aim. Standard and Strong give the most help near the goal. Distance, speed, contact and defenders can still spoil a shot. Flips follow your aim directly.
 
 For a slap shot, pull the shooting stick down and hold. A partial pull holds a shorter windup. Pull farther to raise the stick and add power, then flick up to shoot. A quick down-up gives you a compact swing. To cancel, let the stick rest at center. With the shoot button or **Space**, hold for a full windup and release to fire. You can glide and aim while holding either control. The puck stays exposed until contact, so a defender can still knock it away.
 
@@ -334,7 +339,7 @@ Tap the modifier alone for a shoulder fake. For the following moves, hold the mo
 | Skate kick | B | C | Slash |
 | Fake shot | X | Space | N |
 
-**Passing.** Hold to load power and release to pass. Lead a moving teammate by aiming at them. A saucer clears sticks and a bank uses the nearer side wall. On a give-and-go, skate into space while a CPU teammate sends the puck back. A human teammate decides when to return it. Hard catches can bobble. Tap pass or shoot within 0.65 seconds before receiving an intended pass to make a one-touch pass or one-timer.
+**Passing.** Tap for a quick pass or hold to load power and release. Aim at a moving teammate and the pass will lead them. The puck travels freely once it leaves the blade, so a defender can intercept it. A saucer clears sticks and a bank uses the nearer side wall. On a give-and-go, skate into space while a CPU teammate sends the puck back. A human teammate decides when to return it. Hard catches can bobble. Tap pass or shoot within 0.65 seconds before receiving an intended pass to make a one-touch pass or one-timer.
 
 **Shooting.** Tap shoot for a snap shot, hold briefly for a wrist shot, or wind up past three-quarter power for a slap shot. Hold the puck on the off side for a backhand. Speed, lateral drift, contact and body position affect accuracy. The readout shows release speed and projected clearance at the nearest opening before any bounce or deflection. In solo play the balance percentage shows how settled the skater was at release.
 
@@ -377,6 +382,7 @@ Each club plays its own way when the computer runs it. Its computer skaters also
 
 Set **Rules** to **Arcade** when setting up a 4-on-4 game, a Warming House Cup or a Local Play game. The choice is remembered. Pond Rules games are not changed by any of this, and Free Skate, the drills and the game behind the menu are always played by Pond Rules.
 
+- **Aim assistance.** Auto uses Strong for passes and shots. You can aim farther off a teammate, catch a wider pass and get more help hitting either opening.
 - **Faster.** Everyone skates a little quicker, shoots about a tenth harder and barely tires. A shot that leaves the stick at 67 mph or more trails fire.
 - **Big hits.** Stop & Bump reaches further, and with a run at them it puts the other skater flat on the ice and frees the puck. They slide, get up after a second or so, and can't be flattened again for a moment after that. The computer's skaters finish their checks too.
 - **Heat.** Each team has a meter under its side of the scoreboard. Shots, completed passes, steals, big hits and goals fill it, it creeps up while the puck is live, and being scored on fills a third of it at once.

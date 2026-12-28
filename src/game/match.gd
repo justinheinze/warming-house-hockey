@@ -1319,6 +1319,8 @@ func _pass_attempt(by: Skater) -> void:
 func _on_pass(to: Skater, from: Skater) -> void:
 	# Hand control to the receiver straight away so the player can skate onto it.
 	if mode == Mode.GAME and from.is_human and not to.is_human and to.skills.return_to != from:
+		if puck.pass_assist >= Controls.Assist.STANDARD:
+			puck.inherited_aim = from.intent_move.normalized()
 		from.player.control(to)
 		_sync_focus()
 
@@ -1806,6 +1808,8 @@ func _settings_menu(row := 0) -> void:
 			options.append("CAMERA|" + BroadcastCamera.VIEWS[camera.view])
 			options.append("GAMEPAD|" + Controls.LAYOUT_NAMES[locker.controls.layout])
 			options.append("HUD SIZE|" + ("LARGE" if locker.large_hud else "NORMAL"))
+			options.append("PASS ASSIST|" + Controls.ASSIST_NAMES[locker.controls.pass_assist])
+			options.append("SHOT ASSIST|" + Controls.ASSIST_NAMES[locker.controls.shot_assist])
 		"PICTURE":
 			options.append("GRAPHICS|" + Scenery.QUALITY[locker.graphics])
 			options.append("RESOLUTION|" + ("AUTO" if locker.resolution <= 0.0 else "%d%%" % roundi(locker.resolution * 100.0)))
@@ -1993,6 +1997,12 @@ func _adjust(row: int, step: int) -> void:
 			"HUD SIZE":
 				locker.large_hud = not locker.large_hud
 				_apply_picture()
+				locker.save()
+			"PASS ASSIST":
+				locker.controls.pass_assist = posmod(locker.controls.pass_assist + step, Controls.ASSIST_NAMES.size()) as Controls.Assist
+				locker.save()
+			"SHOT ASSIST":
+				locker.controls.shot_assist = posmod(locker.controls.shot_assist + step, Controls.ASSIST_NAMES.size()) as Controls.Assist
 				locker.save()
 			"SHOWING":
 				_controls_pad = not _controls_pad
@@ -3001,6 +3011,10 @@ func _refresh_tip() -> void:
 				menu.scout = "STICK ASSIGNMENT|Swap skating and shooting. Stick clicks can be remapped below"
 			"HUD SIZE":
 				menu.scout = "HUD SIZE|Large draws the scoreboard, captions and prompts a size up, for a small screen or a far couch"
+			"PASS ASSIST":
+				menu.scout = "PASS ASSIST|Widen the angle for finding a teammate. Auto uses Standard in Pond Rules and Strong in Arcade"
+			"SHOT ASSIST":
+				menu.scout = "SHOT ASSIST|Guide shots toward the nearer opening. Auto uses Standard in Pond Rules and Strong in Arcade"
 			"V-SYNC":
 				menu.scout = "V-SYNC|On: each frame waits for the screen, so the picture never tears" if locker.vsync \
 					else "V-SYNC|Off: frames show the moment they are drawn. Quicker to respond, but the picture can tear"

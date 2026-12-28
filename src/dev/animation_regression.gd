@@ -914,12 +914,32 @@ func run() -> void:
 	for s in game.home.skaters:
 		if s != h and s != mate:
 			s.teleport(Vector3(-12.0, 0.0, -7.0), PI * 0.5)
+	var checker: Skater = game.away.skaters[0]
+	checker.teleport(Vector3(2.5, 0, 0.25), -PI * 0.5)
 	puck.place(h.get_blade_position())
 	puck.attach(h)
 	await frames(3)
+	var open := h.pick_pass_target()
+	check(open != null and open != mate and visual(open)._ring.visible and not mv._ring.visible,
+		"neutral pass brackets prefer an open teammate over a covered centre")
+	axis(0, JOY_AXIS_LEFT_X, 1.0)
+	axis(0, JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await frames(5)
 	var m_mat := mv._ring.material_override as ShaderMaterial
-	check(mv._ring.visible and int(m_mat.get_shader_parameter(&"mode")) == 3,
-		"WYSIWYG pass target shows segmented floor lock brackets on intended teammate")
+	check(h.skills.pass_lock == mate and mv._ring.visible and int(m_mat.get_shader_parameter(&"mode")) == 3,
+		"direct aim overrides coverage and moves the segmented brackets onto the intended teammate")
+	var launch := h.pass_velocity(mate, h.skills.pass_load, Skater.Pass.FLAT)
+	check(hv._aim_line.visible and hv._aim_line.global_basis.z.angle_to(launch) < 0.025,
+		"held pass arrows preview the launch toward the highlighted teammate")
+	pad(0, JOY_BUTTON_LEFT_SHOULDER)
+	await frames(2)
+	axis(0, JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	axis(0, JOY_AXIS_LEFT_X, 0.0)
+	pad(0, JOY_BUTTON_LEFT_SHOULDER, false)
+	checker.teleport(Vector3(2.5, 0, 8.0), -PI * 0.5)
+	await frames(3)
+	check(h.skills.pass_lock == null and not hv._aim_line.visible and mv._ring.visible,
+		"cancel clears the pass preview and neutral selects the newly open centre")
 	# Charging a shot switches player ring to mode 2 (shot charge) and lights tapered sightline.
 	h.begin_charge()
 	await frames(16)

@@ -131,6 +131,20 @@ func pieces() -> void:
 		pad.advance()
 	check(not pad.held("pass") and pad.move == Vector2.ZERO, "a dead connection lets go of everything")
 
+	var remote := NetPad.new()
+	var settings := Controls.live
+	var old_pass := settings.pass_assist
+	var old_shot := settings.shot_assist
+	settings.pass_assist = Controls.Assist.LIGHT
+	settings.shot_assist = Controls.Assist.STRONG
+	var sample := NetPad.sample("")
+	settings.pass_assist = old_pass
+	settings.shot_assist = old_shot
+	remote.receive(1, sample[0] | NetPad.bit("pad_r3"), sample[1], sample[2])
+	remote.advance()
+	check(remote.assist(false) == Controls.Assist.LIGHT and remote.assist(true) == Controls.Assist.STRONG
+		and remote.hit("pad_r3") and pad.assist(true) == Controls.Assist.AUTO, "assists travel with each player's controls without changing buttons")
+
 	var s: Skater = Skater.all[0]
 	var buffer := StreamPeerBuffer.new()
 	NetState.write_skater(buffer, s)
@@ -142,6 +156,26 @@ func pieces() -> void:
 		and st.move == int(s.skills.move) and st.slap_wind == s.slap_wind and st.dss == s.skills.dss,
 		"a skater crosses the wire in %d bytes to the millimetre" % NetState.SKATER_BYTES)
 	check(NetState.num("7", 3) == 3 and NetState.num(7.9, 3) == 7 and NetState.num(INF, 2.0) == 2.0 and NetState.num([], 1) == 1, "numbers off the wire are checked")
+
+	var wire := NetSession.new()
+	wire.game = game
+	wire.in_game = true
+	wire._skaters.assign(Skater.all)
+	var puck: Puck = game.puck
+	puck.place(Vector3.ZERO)
+	puck.pass_target = wire._skaters[1]
+	puck.pass_age = 0.25
+	puck.inherited_aim = Vector2.RIGHT
+	var packet := wire._write_snap()
+	wire._read_snap(packet)
+	var snap: NetSession.Snap = wire._snaps.back()
+	check(snap.pass_target == 1 and snap.pass_age == 0.25 and snap.inherited_aim == Vector2.RIGHT,
+		"the intended receiver and glide survive a snapshot")
+	wire._snaps.clear()
+	wire._read_snap(packet.slice(0, packet.size() - 4))
+	check(wire._snaps.back().pass_target == -1, "older snapshots have no inherited pass input")
+	puck.place(Vector3.ZERO)
+	wire.free()
 
 	# Who lines up where, when people come and go during a game.
 	var seats := LocalRoster.new()

@@ -32,6 +32,7 @@ var stick_lock := 0.0
 var defend := Vector2.ZERO
 var pass_load := 0.0
 var pass_held := false
+var pass_lock: Skater
 var note := ""
 var note_time := 0.0
 var shot := ""
@@ -67,14 +68,19 @@ func notify(text: String, duration := 0.75) -> void:
 	note_time = duration
 
 
+func clear_pass() -> void:
+	pass_held = false
+	pass_load = 0.0
+	pass_lock = null
+
+
 func reset_input() -> void:
 	vision = false
 	protect = false
 	blocking = false
 	dss = false
 	defend = Vector2.ZERO
-	pass_held = false
-	pass_load = 0.0
+	clear_pass()
 	curl_load = 0.0
 	queued = ""
 	queue_time = 0.0

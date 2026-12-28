@@ -478,5 +478,104 @@ func run() -> void:
 	check(h.slap_wind and h.intent_move.is_zero_approx(), "Southpaw pulls the left stick down to wind up")
 	axis(0, JOY_AXIS_LEFT_Y, 0.0)
 
+	await check_assists()
 	print("SKILLS REGRESSION failures=", failed)
 	quit(int(failed > 0))
+
+
+func check_assists() -> void:
+	game._title()
+	game.locker.controls.reset_pad()
+	game._apply_controls()
+	await frames()
+	var p: Puck = game.puck
+	var settings := Controls.live
+	for rules in [0, 1]:
+		game._rules = rules
+		game._start(game.Mode.GAME)
+		game._drop_puck()
+		for brain in game._brains:
+			brain.stand_down()
+		var h: Skater = game.human
+		var mate: Skater = game.home.skaters[1]
+		for other in Skater.all:
+			if other != h and other != mate:
+				other.frozen = true
+				other.teleport(Vector3(-19, 0, -9), 0.0)
+		h.teleport(Vector3(-6, 0, -3), PI / 2)
+		mate.teleport(Vector3(-6, 0, 4), 0)
+		p.place(h.get_blade_position())
+		p.attach(h)
+		h.intent_move = Vector2.RIGHT
+		check((h.pick_pass_target() == mate) == (rules == 1), "only Arcade auto selects a full cross-ice pass, rules %d" % rules)
+		settings.pass_assist = Controls.Assist.STRONG
+		check(h.pick_pass_target() == mate, "Strong opens the cross-ice lane in either mode")
+		settings.pass_assist = Controls.Assist.LIGHT
+		check(h.pick_pass_target() == null, "Light allows playing the puck into open space")
+		settings.pass_assist = Controls.Assist.AUTO
+		mate.iced = 1.0
+		check(h.pick_pass_target() == null, "no assist toward an iced teammate")
+		mate.iced = 0.0
+		h.intent_move = Vector2.UP
+		check(h.pick_pass_target() == null, "no pass lock directly behind the stick")
+		mate.teleport(Vector3(-2, 0, 4), PI)
+		mate.velocity = Vector3(0, 0, -5)
+		h.intent_move = Vector2.RIGHT
+		var lead := h.pass_velocity(mate, 0.0, Skater.Pass.FLAT)
+		check(h.pick_pass_target() == mate and lead.angle_to((mate.global_position - p.global_position).slide(Vector3.UP)) > 0.08,
+			"rough direction selects and leads a crossing receiver")
+		var seat := h.player
+		Input.action_press(seat.prefix + "move_right")
+		h.pass_puck()
+		check(p.pass_target == mate and p.velocity.is_equal_approx(lead), "pass follows the preview at release")
+		await frames(40)
+		Input.action_release(seat.prefix + "move_right")
+		check(p.carrier == mate and seat.skater == mate and game.home.completed == 1,
+			"receiver gathers the pass and retains it with the original aim still held, rules %d" % rules)
+
+		p.place(Vector3.ZERO)
+		seat.control(h)
+		var goal := h.team.target_goal
+		h.teleport(goal.global_position - Vector3(10, 0, 0), PI / 2)
+		p.place(h.get_blade_position())
+		p.attach(h)
+		h.intent_move = Vector2.RIGHT.rotated(deg_to_rad(29.0))
+		var auto := h.aim_direction()
+		check((h._shot_line(p.global_position, auto) == "ON LINE") == (rules == 1),
+			"Auto gives Arcade the wider shot angle, rules %d" % rules)
+		settings.shot_assist = Controls.Assist.LIGHT
+		check(h.aim_direction().is_equal_approx(h._stick_direction()), "Light preserves a deliberate wide shot")
+		settings.shot_assist = Controls.Assist.STRONG
+		for side in [-1.0, 1.0]:
+			h.intent_move = Vector2.RIGHT.rotated(side * deg_to_rad(20.0))
+			var guided := h.aim_direction()
+			check(guided.z * side > 0 and h._shot_line(p.global_position, guided) == "ON LINE",
+				"steering chooses the requested opening")
+		h.intent_move = Vector2.LEFT
+		check(h.aim_direction() == Vector3.LEFT, "no assistance toward our own goal")
+		p.place(Vector3(-9, 0, 0))
+		p.attach(h)
+		h.intent_move = Vector2.RIGHT.rotated(deg_to_rad(20.0))
+		check(h.aim_direction().is_equal_approx(h._stick_direction()), "a wide shot from the other half stays wide")
+		p.place(h.get_blade_position())
+		p.attach(h)
+		h.velocity = Vector3(0, 0, 5)
+		h.scrape = 1.0
+		h.skills.bumped = 0.28
+		h.begin_charge()
+		h.release_shot()
+		check(h.skills.aim_result != "ON LINE", "a hard stop and contact can spoil a Strong assisted shot")
+		h.scrape = 0.0
+		h.skills.bumped = 0.0
+		p.place(h.get_blade_position())
+		p.attach(h)
+		h.intent_move = Vector2.RIGHT.rotated(deg_to_rad(18.0))
+		h.begin_charge(true)
+		h.charge = 1.0
+		h.release_shot()
+		check(h.striking() and p.carrier == h, "assisted slap still waits for contact")
+		await frames(10)
+		check(p.carrier == null and p.velocity.x > 0 and h.skills.aim_result == "ON LINE",
+			"moving slap keeps the selected opening through the downswing")
+		settings.shot_assist = Controls.Assist.AUTO
+		game._title()

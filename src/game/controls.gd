@@ -64,6 +64,11 @@ const ROLES := {
 ## writes the on-screen hints. The game sets it once the save is read.
 static var live: Controls
 
+enum Assist { AUTO, LIGHT, STANDARD, STRONG }
+const ASSIST_NAMES := ["AUTO", "LIGHT", "STANDARD", "STRONG"]
+var pass_assist := Assist.AUTO
+var shot_assist := Assist.AUTO
+
 ## Keys that are not where the project puts them: control -> physical keycode.
 var keys := {}
 var layout := Layout.SKILL
@@ -353,7 +358,7 @@ func apply() -> void:
 
 
 func to_dict() -> Dictionary:
-	var out := {"layout": layout}
+	var out := {"layout": layout, "pass_assist": pass_assist, "shot_assist": shot_assist}
 	if has_custom:
 		out["custom_base"] = custom_base
 		out["custom_swapped"] = custom_swapped
@@ -366,6 +371,8 @@ func to_dict() -> Dictionary:
 
 func from_dict(data: Dictionary, old_pro := true) -> void:
 	reset()
+	pass_assist = clampi(int(data.get("pass_assist", Assist.AUTO)), Assist.AUTO, Assist.STRONG) as Assist
+	shot_assist = clampi(int(data.get("shot_assist", Assist.AUTO)), Assist.AUTO, Assist.STRONG) as Assist
 	for entry: Array in KEYS:
 		var saved := int(data.get("key_" + entry[0], KEY_NONE))
 		if saved != KEY_NONE and not KEPT.has(saved) and saved != default_key(entry[0]):

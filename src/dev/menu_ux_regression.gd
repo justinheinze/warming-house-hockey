@@ -128,13 +128,22 @@ func run() -> void:
 	await mouse_click(row_center(3))
 	await frames(3)
 	check(menu.page == Clubhouse.Page.SETTINGS and menu.tabs == ["GAME", "PICTURE", "SOUND", "CONTROLS"] and menu.tab_index == 0
-		and menu.rows.size() == 5 and menu.rows[0].begins_with("POND|") and menu.rows[2].begins_with("GAMEPAD|")
-		and menu.rows[3] == "HUD SIZE|NORMAL",
-		"clicking Settings opens off-ice Settings on its Game tab with Pond, Camera, Gamepad and HUD Size")
+		and menu.rows.size() == 7 and menu.rows[0].begins_with("POND|") and menu.rows[2].begins_with("GAMEPAD|")
+		and menu.rows[3] == "HUD SIZE|NORMAL" and menu.rows[4] == "PASS ASSIST|AUTO" and menu.rows[5] == "SHOT ASSIST|AUTO",
+		"Game settings include independent pass and shot assists on Auto")
 	check(menu._hit_tabs.size() == 4, "the Settings tabs can be clicked")
 	# Direct Save test for Settings (Pond, Volumes, Gamepad Pro persistence).
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 	locker.path = SAVE
+	await mouse_click(menu._hit_left[4].get_center())
+	await mouse_click(menu._hit_right[5].get_center())
+	var assists := Locker.new()
+	assists.path = SAVE
+	check(menu.rows[4] == "PASS ASSIST|STRONG" and menu.rows[5] == "SHOT ASSIST|LIGHT"
+		and assists.load_file() and assists.controls.pass_assist == Controls.Assist.STRONG
+		and assists.controls.shot_assist == Controls.Assist.LIGHT, "assists wrap independently and persist")
+	await mouse_click(menu._hit_right[4].get_center())
+	await mouse_click(menu._hit_left[5].get_center())
 
 	check(menu.rows[1] == "CAMERA|BROADCAST", "the default camera")
 	await mouse_click(menu._hit_right[1].get_center())
@@ -818,7 +827,7 @@ func run() -> void:
 	check(paused and menu.page == Clubhouse.Page.PAUSE, "Esc pauses Free Skate")
 	await mouse_click(row_center(3)) # SETTINGS
 	await frames(3)
-	check(menu.page == Clubhouse.Page.SETTINGS and menu.tab_index == 0 and menu.rows.size() == 4 and menu.rows[0].begins_with("CAMERA|")
+	check(menu.page == Clubhouse.Page.SETTINGS and menu.tab_index == 0 and menu.rows.size() == 6 and menu.rows[0].begins_with("CAMERA|")
 		and menu.rows[1].begins_with("GAMEPAD|"), "Pause Settings omits Pond while keeping Camera and Gamepad layout")
 	await tap(KEY_DOWN)
 	await tap(KEY_DOWN)

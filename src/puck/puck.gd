@@ -38,6 +38,9 @@ var last_touch: Skater
 var pass_target: Skater
 var pass_bank := false
 var pass_age := 0.0
+var pass_assist := Controls.Assist.LIGHT
+var inherited_aim := Vector2.ZERO
+var _gather_time := 0.0
 ## While set, only this team may pick the puck up (after the other side loses it in the snow).
 var reserved_team: Team
 ## Arcade rules: a shot on fire. 0.5 is a hard one, 1 is a cannon nobody can stop.
@@ -150,7 +153,10 @@ func render_position() -> Vector3:
 
 
 func attach(skater: Skater) -> void:
+	var receiving := skater == pass_target
 	release()
+	if receiving:
+		_gather_time = 0.10
 	blaze = 0.0
 	state = State.CARRIED
 	carrier = skater
@@ -162,6 +168,9 @@ func attach(skater: Skater) -> void:
 
 
 func release() -> void:
+	_gather_time = 0.0
+	inherited_aim = Vector2.ZERO
+	pass_assist = Controls.Assist.LIGHT
 	if carrier != null:
 		carrier.lose_puck(0.0)
 		carrier.puck = null
@@ -281,12 +290,19 @@ func _tick_carried(dt: float) -> void:
 		return
 	var to := carrier.get_blade_position() - global_position
 	to.y = 0.0
-	if to.length() > carry_break_distance:
+	# A pass caught at the skates can start behind the blade. Allow a few
+	# ticks to gather it using the normal spring and collision checks.
+	_gather_time = maxf(0.0, _gather_time - dt)
+	var reach := carry_break_distance + (0.85 if _gather_time > 0 else 0.0)
+	if to.length() > reach:
 		var loose := carrier.velocity * 0.6
 		release()
 		velocity = loose
 		return
-	velocity = to * carry_stiffness + carrier.velocity
+	var gather := to * carry_stiffness
+	if _gather_time > 0:
+		gather = gather.limit_length(16.0)
+	velocity = gather + carrier.velocity
 	velocity.y = 0.0
 	var hit := move_and_collide(velocity * dt)
 	if hit != null:

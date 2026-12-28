@@ -4,8 +4,6 @@ extends Node
 ## for the actual receiver, so a defender's poke never turns into a shot.
 signal switch_requested
 
-var _saucer_held := false
-var _saucer_load := 0.0
 var _stick_charge := false
 var _neutral_time := 0.0
 var _flick_ready := true
@@ -30,8 +28,6 @@ func _ready() -> void:
 
 
 func reset_buttons() -> void:
-	_saucer_held = false
-	_saucer_load = 0.0
 	_stick_charge = false
 	_neutral_time = 0.0
 	_flick_ready = true
@@ -129,25 +125,20 @@ func _physics_process(dt: float) -> void:
 	if Arcade.live != null and _special_pressed(dt, pro) and Arcade.live.use(skater):
 		skater.cancel_charge()
 		skater.intent_brake = false
-		skill.pass_held = false
-		skill.pass_load = 0.0
+		skill.clear_pass()
 		return
 
 	# EA NHL Pass Cancel: tap LB while holding RT to cancel a charged pass.
 	if hit("modifier") and skill.pass_held:
-		skill.pass_held = false
-		skill.pass_load = 0.0
+		skill.clear_pass()
 		skill.notify("CANCEL", 0.35)
 		_combo = true
 		_mod_time = 0.0
 		return
 
 	if hit("modifier") and (has_puck or not pro):
-		_saucer_held = false
-		_saucer_load = 0.0
 		skater.cancel_charge()
-		skill.pass_held = false
-		skill.pass_load = 0.0
+		skill.clear_pass()
 		_combo = false
 		_mod_time = 0.0
 	if deke_mod:
@@ -171,8 +162,6 @@ func _physics_process(dt: float) -> void:
 
 	# --------------------------------------------------------- WITHOUT PUCK --
 	if not has_puck:
-		_saucer_held = false
-		_saucer_load = 0.0
 		_curl_load = 0.0
 		skill.curl_load = 0.0
 		var incoming := skater._free_puck != null and skater._free_puck.pass_target == skater
@@ -236,36 +225,29 @@ func _physics_process(dt: float) -> void:
 	# dump the puck. Passing immediately on press consumed the chord.
 	if pro and hit("pad_rb"):
 		skater.cancel_charge()
-		skill.pass_held = false
-		skill.pass_load = 0.0
-		_saucer_held = true
-		_saucer_load = 0.2
-	if _saucer_held:
-		if flick:
-			_saucer_held = false
-			_saucer_load = 0.0
-			skater.flip_puck()
-		elif not held("pad_rb"):
-			var power := _saucer_load
-			_saucer_held = false
-			_saucer_load = 0.0
-			skater.pass_puck(power, Skater.Pass.SAUCER)
-		else:
-			_saucer_load = minf(0.85, _saucer_load + dt * 1.45)
-		return
-	if hit("sauce"):
+		skill.pass_held = true
+		skill.pass_kind = Skater.Pass.SAUCER
+		skill.pass_load = 0.2
+	elif not skill.pass_held and hit("sauce"):
 		skater.pass_puck(0.2, Skater.Pass.SAUCER)
 		return
-	if pass_press:
+	elif pass_press and not skill.pass_held:
 		skater.cancel_charge()
 		skill.pass_held = true
+		skill.pass_kind = Skater.Pass.FLAT
 		skill.pass_load = 0.0
 	if skill.pass_held:
-		if not held("pass") and not (pro and held("pad_rt")):
-			skater.pass_puck(skill.pass_load)
-			skill.pass_held = false
+		var saucer := skill.pass_kind == Skater.Pass.SAUCER
+		var holding := held("pad_rb") if saucer else (held("pass") or (pro and held("pad_rt")))
+		if saucer and flick:
+			skill.clear_pass()
+			skater.flip_puck()
+		elif not holding:
+			skater.pass_puck(skill.pass_load, skill.pass_kind)
+			skill.clear_pass()
 		else:
-			skill.pass_load = minf(1, skill.pass_load + dt * 1.85)
+			skill.pass_load = minf(0.85, skill.pass_load + dt * 1.45) if saucer else minf(1, skill.pass_load + dt * 1.85)
+			skill.pass_lock = skater.pick_pass_target(skill.pass_kind)
 		return
 	if hit("flip") or (pro and hit("pad_y")):
 		skater.flip_puck()

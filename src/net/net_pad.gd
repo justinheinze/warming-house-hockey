@@ -15,6 +15,9 @@ const BITS := {
 	"pad_a": 1 << 12, "pad_y": 1 << 13, "pad_x": 1 << 14, "pad_lt": 1 << 15,
 	"pad_r3": 1 << 16,
 }
+## Two bits per preference above the buttons. Older peers send zero (Auto).
+const PASS_SHIFT := 17
+const SHOT_SHIFT := 19
 ## The most frames ever held back to ride out a wobbly connection.
 const DEEPEST := 6
 
@@ -56,10 +59,17 @@ func released(action: String) -> bool:
 	return (before & ~now) & bit(action) != 0
 
 
+func assist(shooting: bool) -> int:
+	return (now >> (SHOT_SHIFT if shooting else PASS_SHIFT)) & 3
+
+
 ## Read this machine's controls into a frame: [buttons, move, stick]. A tap
 ## shorter than a tick still counts as pressed for one frame.
 static func sample(prefix: String) -> Array:
 	var buttons := 0
+	if Controls.live != null:
+		buttons |= Controls.live.pass_assist << PASS_SHIFT
+		buttons |= Controls.live.shot_assist << SHOT_SHIFT
 	for i in BUTTONS.size():
 		var action: String = prefix + BUTTONS[i]
 		if Input.is_action_pressed(action) or Input.is_action_just_pressed(action):

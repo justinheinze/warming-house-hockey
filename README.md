@@ -88,6 +88,8 @@ Open **Settings → Controls**, set **Showing** to **Gamepad**, and pick **Skill
 
 Choose **Settings → Game → Camera → Always Up** to attack toward the top of the screen on either team. Shared screens follow Player 1. Broadcast keeps Home attacking right and End Ice keeps Home attacking up. Aim low at the red strips above the two openings in each wooden box. The white ring marks your skater and turns mint when you have the puck.
 
+**Pass Assist** and **Shot Assist** are separate choices under **Settings → Game**. Auto uses Strong in Arcade and Standard in Pond Rules. Point roughly toward a teammate or center the stick to favor an open lane. Hold pass to see the receiver and the lead, then release. For shots, steer toward the opening you want.
+
 Everything else is in the game under **Practice**, **Field Guide**, and in [the manual](docs/MANUAL.md): saucer and bank passes, give-and-gos, one-timers, slap shots, dekes, the six skater roles, the Skill Stick gamepad layout, two players on one keyboard, and the Arcade specials.
 
 ## Play online with friends
