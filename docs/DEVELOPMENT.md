@@ -53,6 +53,12 @@ A plain run signs the Mac app for nobody in particular, and another Mac then ref
 POND_SIGN_IDENTITY='Developer ID Application' POND_NOTARY_PROFILE=my-profile ./Package.command
 ```
 
+The keychain does not give a profile up while the Mac's screen is locked (notarytool then says it found no such profile), which matters when you build over a remote session. An App Store Connect API key works with the screen locked, in place of the profile:
+
+```
+POND_SIGN_IDENTITY='Developer ID Application' POND_NOTARY_KEY=AuthKey_XXXX.p8 POND_NOTARY_KEY_ID=XXXX POND_NOTARY_ISSUER=<issuer id> ./Package.command
+```
+
 Add `--standalone` to build and notarize the standalone zips instead. This sends the app to Apple and waits a few minutes for the answer. A notarized app opens with a double-click and one **Open**. The right note for either case goes into the zip.
 
 The Windows program is not signed. On the blue "Windows protected your PC" box a player clicks **More info**, then **Run anyway**, once.

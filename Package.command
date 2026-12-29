@@ -12,8 +12,14 @@
 #   POND_SIGN_IDENTITY='Developer ID Application' POND_NOTARY_PROFILE=my-profile ./Package.command
 #
 # (Make a profile once with: xcrun notarytool store-credentials my-profile)
-# Without both, the app is signed for nobody in particular and the note that
-# goes with it explains how to open it anyway.
+# The keychain does not give a profile up while the Mac's screen is locked.
+# An App Store Connect API key works then too, in place of the profile:
+#
+#   POND_SIGN_IDENTITY='Developer ID Application' POND_NOTARY_KEY=AuthKey_XXXX.p8 \
+#     POND_NOTARY_KEY_ID=XXXX POND_NOTARY_ISSUER=<issuer id> ./Package.command
+#
+# Without the certificate and one of those, the app is signed for nobody in
+# particular and the note that goes with it explains how to open it anyway.
 set -u
 cd "${0:A:h}" || exit 1
 engine="/Applications/Godot.app/Contents/MacOS/Godot"
@@ -69,7 +75,14 @@ fi
 ditto -x -k "$out/stage/mac.zip" "$mac" || exit 1
 app="$mac/$name.app"
 note='packaging/READ ME FIRST (Mac, unsigned).txt'
-if [[ -n "${POND_SIGN_IDENTITY:-}" && -n "${POND_NOTARY_PROFILE:-}" ]]; then
+# How to sign in to Apple's notary service: a keychain profile, or a key.
+notary=()
+if [[ -n "${POND_NOTARY_PROFILE:-}" ]]; then
+  notary=(--keychain-profile "$POND_NOTARY_PROFILE")
+elif [[ -n "${POND_NOTARY_KEY:-}" && -n "${POND_NOTARY_KEY_ID:-}" && -n "${POND_NOTARY_ISSUER:-}" ]]; then
+  notary=(--key "$POND_NOTARY_KEY" --key-id "$POND_NOTARY_KEY_ID" --issuer "$POND_NOTARY_ISSUER")
+fi
+if [[ -n "${POND_SIGN_IDENTITY:-}" && ${#notary} -gt 0 ]]; then
   echo 'Signing the Mac app…'
   # Sign embedded GDExtension and Steamworks libraries individually before the outer bundle.
   find "$app/Contents" -type f -name '*.dylib' -print0 | while IFS= read -r -d '' lib; do
@@ -84,7 +97,7 @@ if [[ -n "${POND_SIGN_IDENTITY:-}" && -n "${POND_NOTARY_PROFILE:-}" ]]; then
     || { echo 'Signing failed.'; exit 1; }
   echo 'Sending it to Apple to be notarized. This takes a few minutes…'
   ditto -c -k --keepParent "$app" "$out/stage/notarize.zip" || exit 1
-  xcrun notarytool submit "$out/stage/notarize.zip" --keychain-profile "$POND_NOTARY_PROFILE" --wait \
+  xcrun notarytool submit "$out/stage/notarize.zip" "${notary[@]}" --wait \
     >"$out/stage/notary.log" 2>&1
   if ! grep -q 'status: Accepted' "$out/stage/notary.log"; then
     cat "$out/stage/notary.log"
