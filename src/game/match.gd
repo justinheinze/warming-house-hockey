@@ -123,6 +123,8 @@ var _scrape_rumble_cd := {}
 var _last_countdown := 11
 var _called_halfway := false
 var _called_one_min := false
+## Not the host: the host's booth has said how the goal being drawn was scored.
+var _net_goal_called := false
 ## Not the host: the length of the game the host is running.
 var _net_seconds := 180.0
 var _last_net_banner := ""
@@ -508,6 +510,16 @@ func _broadcast_live() -> bool:
 	return mode == Mode.GAME and (_exhibition or not _all_computer) and _sim_left < 0.0 and not _is_demo
 
 
+## Tell the booth about something on the ice. When it picks it for a call, an
+## online host passes that on, so every machine hears the same call.
+func _booth(kind: String, ctx: Dictionary = {}) -> void:
+	if net.watching() or phase != Phase.PLAY or not _broadcast_live():
+		return
+	var said := announcer.call_play(kind, ctx)
+	if said != "" and net.hosting():
+		net.event(NetSession.Fx.BOOTH, [said, ctx])
+
+
 func _announce_pregame() -> void:
 	var online := roster.online
 	var local_coop := roster.local and roster.count_side(true) == 0 and roster.players.size() >= 2
@@ -546,6 +558,9 @@ func _announce_recap(cup_champ := false, ot_flag := false) -> void:
 		"away_completed": away.completed,
 		"home_steals": home.steals,
 		"away_steals": away.steals,
+		"doubles": int((home if home.score >= away.score else away).tally.get("doubles", 0)),
+		"player_lost": home.score < away.score and not _all_computer and not roster.online
+			and roster.count_side(false) > 0 and roster.count_side(true) == 0,
 	})
 
 
@@ -614,6 +629,7 @@ func _clear() -> void:
 	_last_countdown = 11
 	_called_halfway = false
 	_called_one_min = false
+	_net_goal_called = false
 	_last_net_banner = ""
 	sound.replay_speed = 1.0
 	hud.reset_scores()
@@ -800,10 +816,13 @@ func _game_tick(dt: float) -> void:
 func _clock_calls(length: float) -> void:
 	if not _broadcast_live():
 		return
-	if not _called_halfway and length >= 120.0 and clock <= length * 0.5 and clock > 65.0:
+	# A booth in the middle of another call is given a few seconds to finish it.
+	if not _called_halfway and length >= 120.0 and clock <= length * 0.5 and clock > 65.0 \
+			and not (announcer.busy() and clock > length * 0.5 - 6.0):
 		_called_halfway = true
 		announcer.call_midgame(home.score, away.score)
-	if not _called_one_min and length >= 90.0 and clock <= 60.0 and clock > 15.0:
+	if not _called_one_min and length >= 90.0 and clock <= 60.0 and clock > 15.0 \
+			and not (announcer.busy() and clock > 54.0):
 		_called_one_min = true
 		announcer.call_final_minute(home.score, away.score)
 
@@ -830,6 +849,18 @@ func _process(dt: float) -> void:
 			steam.hide_keyboard()
 		elif _handheld or menu.on_pad():
 			steam.show_keyboard(menu.field_rect())
+	# The booth fills the quiet stretches of a game, on every machine drawing it.
+	if phase == Phase.PLAY and _new_puck_in < 0.0 and home != null and away != null \
+			and not get_tree().paused and not net.held and _broadcast_live():
+		announcer.tick_play(dt, {
+			"home_score": home.score,
+			"away_score": away.score,
+			"clock": clock,
+			"length": _net_seconds if net.watching() else match_seconds,
+			"overtime": overtime,
+			"pond_id": int(scenery.pond.id),
+			"arcade": arcade != null,
+		})
 	sound.voice_ducking = announcer.is_speaking()
 	sound.replay_speed = _replay.current_speed() if phase == Phase.REPLAY and _replay.playing else 1.0
 	if phase == Phase.REPLAY and _replay.playing:
@@ -1014,8 +1045,8 @@ func _on_puck_banked(speed: float, wood: bool) -> void:
 		impact_fx.wood_clang(puck.global_position, n, clampf(speed / 22.0, 0.25, 1.35))
 		if speed >= 11.5 and mode != Mode.ATTRACT:
 			sound.near_miss(speed, puck.global_position)
-		if speed >= 13.5 and _broadcast_live():
-			announcer.call_post_clang()
+		if speed >= 13.5:
+			_booth("post")
 		if speed >= 13.0:
 			scenery.cheer_goal(0.75, 0.45)
 		if speed >= 10.0 and mode != Mode.ATTRACT:
@@ -1044,6 +1075,8 @@ func _on_shot_blocked(speed: float, skater: Skater) -> void:
 		impact_fx.check_burst(skater.global_position, clampf(speed / 28.0, 0.25, 0.95))
 	if skater.is_human and not _is_demo:
 		skater.player.rumble(0.28, 0.44, 0.11)
+	if speed >= 11.0:
+		_booth("block")
 
 
 func _on_body_bumped(victim: Skater, impact: float, skater: Skater) -> void:
@@ -1062,6 +1095,8 @@ func _on_body_bumped(victim: Skater, impact: float, skater: Skater) -> void:
 			skater.player.rumble(0.22, 0.30, 0.09)
 		if victim.is_human:
 			victim.player.rumble(0.28, 0.38, 0.11)
+	if impact >= 2.8:
+		_booth("bump")
 
 
 ## Brief visual-only impact pause in live offline human play (never touches sim/tests/online).
@@ -1111,6 +1146,7 @@ func _on_shot(speed: float) -> void:
 	_shot_from = puck.global_position
 	_stats["shots"] += 1
 	puck.last_touch.team.shots += 1
+	_booth("shot", {"home": puck.last_touch.team == home})
 	if arcade != null:
 		arcade.earn(puck.last_touch.team, "shot")
 	if training != null:
@@ -1203,16 +1239,25 @@ func _on_goal(goal: Goal) -> void:
 			card_line = "%s%s   •   %d MPH   •   %d FT" % [scorer_tag, shot_label, roundi(_shot_speed * Hud.MPH_PER_MPS), roundi(feet)]
 		hud.show_goal_card(kicker, card_line, goal_color, scorers.name if mode != Mode.FREE_SKATE else "")
 		if _broadcast_live():
-			announcer.call_goal({
+			var call := {
 				"long_double": long,
 				"cannon": cannon,
 				"one_timer": card_scorer != null and card_scorer.skills.shot == "ONE-TIMER",
 				"walkin": puck.state == Puck.State.CARRIED,
+				"loose": _shot_speed <= 0.0 and puck.state != Puck.State.CARRIED,
+				"speed": _shot_speed,
+				"feet": feet,
 				"home_score": home.score,
 				"away_score": away.score,
 				"points": 2 if long else 1,
 				"scorer_home": scorers == home,
-			})
+				"overtime": overtime,
+				"clock": clock,
+				"length": match_seconds,
+			}
+			announcer.call_goal(call)
+			# Sent ahead of the goal itself, so the others know not to guess.
+			net.event(NetSession.Fx.BOOTH, ["goal", call])
 	_goal_at = goal.global_position
 	net.event(NetSession.Fx.GOAL, [_goal_at])
 	if _replay.recording:
@@ -1269,6 +1314,8 @@ func _on_puck_lost() -> void:
 	var inward := -Vector3(puck.global_position.x, 0.0, puck.global_position.z)
 	impact_fx.snow_burst(puck.global_position, inward, 1.15)
 	_stats["lost"] += 1
+	if mode == Mode.GAME:
+		_booth("snow")
 	var half := rink.half_extents()
 	var where := puck.global_position
 	_new_puck_in = 1.2
@@ -1300,6 +1347,9 @@ func _on_puck_gained(carrier: Skater) -> void:
 			arcade.earn(carrier.team, "pass")
 		if carrier.is_human and not _is_demo:
 			carrier.player.rumble(0.14, 0.08, 0.05)
+		_booth("pass", {"home": carrier.team == home})
+	else:
+		_booth("gain", {"home": carrier.team == home})
 	puck.last_shooter = null
 	if mode == Mode.GAME:
 		if not is_instance_valid(carrier.skills.return_to):
@@ -1331,6 +1381,7 @@ func _on_steal(by: Skater) -> void:
 		by.player.rumble(0.3, 0.1, 0.09)
 	by.team.steals += 1
 	_stats["steals"] += 1
+	_booth("steal", {"home": by.team == home})
 	if arcade != null:
 		arcade.earn(by.team, "steal")
 
@@ -1344,8 +1395,7 @@ func _on_big_hit(_victim: Skater, by: Skater) -> void:
 		_last_boom = now
 		sound.hit("boom", 0.54, 1.0, _victim.global_position if is_instance_valid(_victim) else Vector3.INF)
 		_hitstop(0.045)
-		if _broadcast_live():
-			announcer.call_arcade_event("bighit")
+		_booth("bighit")
 
 
 func _on_heat_full(team: Team) -> void:
@@ -1353,6 +1403,7 @@ func _on_heat_full(team: Team) -> void:
 	# whoever is on that team at this one.
 	if not net.watching():
 		sound.hit("power", 0.2, 1.5)
+	_booth("heat")
 	if roster.online:
 		if human != null and human.team == team:
 			hud.show_toast("%s READY    LT + RT  /  X" % Arcade.NAMES[human.skills.role])
@@ -1367,8 +1418,7 @@ func _on_special(skater: Skater, title: String) -> void:
 	if skater.skills.role == SkateSkills.Role.TWO_WAY:
 		sound.hit("ice", 0.5, 1.7)
 	_toast("%s    •    %s" % [skater.team.name, title])
-	if _broadcast_live():
-		announcer.call_arcade_event("special")
+	_booth("special", {"title": title})
 
 
 func _people_on(team: Team) -> int:
@@ -3852,6 +3902,24 @@ func _net_text(value: Variant, limit: int, lines := false) -> String:
 	return out.left(limit)
 
 
+## What the host's booth was told about a goal or a play, with only the
+## things a booth reads, each of the kind and size it expects.
+func _net_booth(told: Dictionary) -> Dictionary:
+	var out := {}
+	for key: String in ["long_double", "cannon", "one_timer", "walkin", "loose", "scorer_home", "overtime", "home"]:
+		if told.get(key) is bool:
+			out[key] = told[key]
+	for key: String in ["home_score", "away_score", "points"]:
+		if told.get(key) is int:
+			out[key] = clampi(told[key], 0, 255)
+	for key: String in ["speed", "feet", "clock", "length"]:
+		if told.get(key) is float and is_finite(told[key]):
+			out[key] = clampf(told[key], 0.0, 3600.0)
+	if told.has("title"):
+		out["title"] = _net_text(told["title"], 24)
+	return out
+
+
 func _net_color(value: Variant, fallback: Color) -> Color:
 	return value if value is Color else fallback
 
@@ -3958,16 +4026,24 @@ func net_event(kind: int, a: Array) -> void:
 				if _replay.recording:
 					_replay.capture()
 					_replay.recording = false
-				announcer.call_goal({
-					"long_double": "LONG SHOT" in _last_net_banner,
-					"cannon": "CANNON" in _last_net_banner,
-					"one_timer": false,
-					"walkin": false,
-					"home_score": home.score,
-					"away_score": away.score,
-					"points": 2 if "LONG SHOT" in _last_net_banner else 1,
-					"scorer_home": true,
-				})
+				# A host that says how its goals were scored has already done so.
+				if not _net_goal_called:
+					announcer.call_goal({
+						"long_double": "LONG SHOT" in _last_net_banner,
+						"cannon": "CANNON" in _last_net_banner,
+						"home_score": home.score,
+						"away_score": away.score,
+						"points": 2 if "LONG SHOT" in _last_net_banner else 1,
+					})
+				_net_goal_called = false
+		NetSession.Fx.BOOTH:
+			if a.size() == 2 and a[0] is String and a[1] is Dictionary:
+				var told := _net_booth(a[1])
+				if a[0] == "goal":
+					_net_goal_called = true
+					announcer.call_goal(told)
+				else:
+					announcer.call_play(_net_text(a[0], 16), told, true)
 		NetSession.Fx.SHOT:
 			if a.size() == 2 and a[0] is int and a[0] == net.my_slot:
 				hud.set_shot_text(_net_text(a[1], 90, true))

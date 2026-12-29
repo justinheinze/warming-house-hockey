@@ -62,6 +62,8 @@ The first time the game runs on a computer it times a few seconds behind the tit
 
 **On-Ice SFX**, **Lake Ambience**, **Clubhouse Music** and **Announcers** each have a volume. Click anywhere on a bar to set it. Announcers at 0% also hides what they say on screen.
 
+The announcers are Dave, who calls the play, and Gordy, who adds what he makes of it. They call each goal for how it went in and what it does to the score, and between goals they pick out steals, blocked shots, pucks lost in the snow and spells of pressure. When a game goes quiet they talk about the pond, the rules or the score. In an online game everybody hears the same calls.
+
 ### Controls
 
 **Showing** switches the list between the keyboard and the gamepad.

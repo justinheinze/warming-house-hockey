@@ -96,22 +96,56 @@ def list_voices(api_key: str) -> None:
         print(f"  {v.get('voice_id')}  {v.get('name', ''):<20}  {desc}")
 
 
+# How loud the speech in a finished clip should be once its silences are cut
+# out (ffmpeg's mean_volume, in dB), and how far under that a clip may sit.
+# -17 dB is where the body of the library sits.
+SPEECH_LEVEL_DB = -17.0
+SPEECH_LEVEL_SLACK_DB = 1.5
+MASTER_CHAIN = "highpass=f=80,loudnorm=I=-16:TP=-1.5:LRA=9,aresample=44100"
+
+
+def speech_level(clip: Path) -> float:
+    """Mean level of a clip in dB, with the silence around and between words left out."""
+    probe = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-nostats", "-i", str(clip), "-af",
+         "silenceremove=start_periods=1:start_threshold=-45dB:stop_periods=-1:stop_threshold=-45dB:stop_duration=0.15,"
+         "volumedetect", "-f", "null", "-"],
+        capture_output=True, text=True, check=True).stderr
+    for row in probe.splitlines():
+        if "mean_volume:" in row:
+            return float(row.split("mean_volume:")[1].split("dB")[0])
+    return SPEECH_LEVEL_DB
+
+
 def master_to_mp3(mp3_bytes: bytes, dest_mp3: Path) -> None:
     with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
         tmp.write(mp3_bytes)
         tmp_path = Path(tmp.name)
-    try:
-        # Broadcast voice mastering: gentle 80 Hz rumble cut, -16 LUFS loudnorm, -1.5 dBTP ceiling,
-        # 44.1 kHz mono 96 kbps MP3 (~35-55 KB per line, native Godot AudioStreamMP3).
-        cmd = [
+
+    def encode(chain: str) -> None:
+        subprocess.run([
             "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
             "-i", str(tmp_path),
             "-ac", "1", "-ar", "44100",
-            "-af", "highpass=f=80,loudnorm=I=-16:TP=-1.5:LRA=9,aresample=44100",
+            "-af", chain,
             "-c:a", "libmp3lame", "-b:a", "96k",
             str(dest_mp3),
-        ]
-        subprocess.run(cmd, check=True)
+        ], check=True)
+
+    try:
+        # Broadcast voice mastering: gentle 80 Hz rumble cut, -16 LUFS loudnorm, -1.5 dBTP ceiling,
+        # 44.1 kHz mono 96 kbps MP3 (~35-55 KB per line, native Godot AudioStreamMP3).
+        encode(MASTER_CHAIN)
+        # A line of three or four words comes out of loudnorm quiet: one loud
+        # syllable holds the whole clip under the peak ceiling. Lift those
+        # through a limiter until the speech sits with the rest of the booth.
+        gain = 0.0
+        for _ in range(3):
+            under = SPEECH_LEVEL_DB - speech_level(dest_mp3)
+            if under <= SPEECH_LEVEL_SLACK_DB or gain >= 9.0:
+                break
+            gain = min(gain + under, 9.0)
+            encode(f"{MASTER_CHAIN},volume={gain:.1f}dB,alimiter=limit=0.84:attack=2:release=40:level=false")
     finally:
         tmp_path.unlink(missing_ok=True)
 

@@ -30,7 +30,7 @@ signal player_joined(slot: int, place: int)
 enum Role { OFF, HOST, CLIENT }
 enum Msg { HELLO, WELCOME, REFUSE, LOBBY, SEAT, START, END, TO_LOBBY, EVENTS, INPUT, SNAP, SKIP, PING, PONG }
 ## Things that happen once and can't be read off a snapshot.
-enum Fx { SOUND, BANNER, TOAST, HIDE_BANNER, BURST, RING, FLASH, SHAKE, NOTE, GOAL, SHOT, RUMBLE, PAUSE, REC, DRESS }
+enum Fx { SOUND, BANNER, TOAST, HIDE_BANNER, BURST, RING, FLASH, SHAKE, NOTE, GOAL, SHOT, RUMBLE, PAUSE, REC, DRESS, BOOTH }
 
 const VERSION := 3
 const PORT := 24642

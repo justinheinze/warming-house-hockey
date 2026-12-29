@@ -54,7 +54,7 @@ Versions before 0.16 went by a different name. If you have one, delete the old a
 - **Practice.** Free Skate, five skill drills, and a Field Guide to every control.
 - **Locker Room, Team Builder and Trophy Case.** Dress your skater, make up to four clubs of your own, and win fourteen trophies that unlock gear.
 - **Pond Rules or Arcade.** Arcade adds big hits, a heat meter, fire trails and a special move for each of the six skater roles.
-- **A broadcast booth.** Dave and Gordy call the game: an introduction for the mode, the pond and the clubs, goal calls, the last minute, overtime and a recap, with what they say shown on screen. They have their own volume slider in Settings.
+- **A broadcast booth.** Dave and Gordy call the game from more than 400 lines: an introduction for the mode, the pond and the clubs, goal calls that follow the story of the game (the opener, an answer, a comeback, a late winner, the score), steals, blocked shots, pucks lost in the snow and spells of pressure, small talk when it goes quiet, the last minute, overtime and a recap, with what they say shown on screen. They have their own volume slider in Settings.
 
 Eight clubs each play their own way when the computer runs them: the Gales rush, the Pines trap, the Iron hit.
 

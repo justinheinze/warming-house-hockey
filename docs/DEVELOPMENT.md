@@ -32,15 +32,15 @@ On a Mac, double-clicking **Play.command** in Finder does the same. The launcher
 
 - **Steam builds** (`./Package.command`): bundles GodotSteam + Steamworks native libraries for **Online Play** (Steam Lobbies + SDR), Achievements, Rich Presence, and Cloud Saves:
   ```
-  build/dist/Warming-House-Hockey-0.21.0-Mac.zip        Apple silicon and Intel
-  build/dist/Warming-House-Hockey-0.21.0-Windows.zip    64-bit Windows 10 and 11
-  build/dist/Warming-House-Hockey-0.21.0-Linux.tar.gz   64-bit Linux and the Steam Deck
+  build/dist/Warming-House-Hockey-0.22.0-Mac.zip        Apple silicon and Intel
+  build/dist/Warming-House-Hockey-0.22.0-Windows.zip    64-bit Windows 10 and 11
+  build/dist/Warming-House-Hockey-0.22.0-Linux.tar.gz   64-bit Linux and the Steam Deck
   ```
 - **Standalone zips** (`./Package.command --standalone`): omits all Steam binaries and tags the build with `standalone` so **Online Play** appears grayed out (`STEAM ONLY`) while all solo modes, **Local Play**, and **LAN Play** work offline:
   ```
-  build/dist/Warming-House-Hockey-0.21.0-Standalone-Mac.zip
-  build/dist/Warming-House-Hockey-0.21.0-Standalone-Windows.zip
-  build/dist/Warming-House-Hockey-0.21.0-Standalone-Linux.tar.gz
+  build/dist/Warming-House-Hockey-0.22.0-Standalone-Mac.zip
+  build/dist/Warming-House-Hockey-0.22.0-Standalone-Windows.zip
+  build/dist/Warming-House-Hockey-0.22.0-Standalone-Linux.tar.gz
   ```
 
 Mac, Windows and Linux copies play together over both Steam and LAN, and everybody needs a copy from the same build.
@@ -144,6 +144,19 @@ Three things must stay as they are for the game to pick the model up:
 
 Every part must face outward. The game culls back faces, so a part that is inside out loses its near wall and shows the inside of its far one, lit backwards. Blender's `recalc_face_normals` guesses which side is the outside and guessed wrong for the whole left sleeve, which shipped inside out until it was caught. `_turn_shells_outward()` in the build script now turns back any closed shell that encloses negative volume and prints `TURNED OUTWARD` when it does, and the locker regression fails if any body part is inside out, which also covers hand edits made in Blender. It calls `face_textures.py` to generate the facial, hair and jersey PBR maps in `art/textures/` aligned to `head.json`, assigns frontal head and eye UVs, and bakes soft AO (`RGB`) plus per-vertex dynamic cloth looseness (`A`) into the `Shading` colour attribute. Keep that colour attribute active when editing in Blender so the exporter preserves both shading and cloth pin weights.
 
+## The broadcast booth
+
+Every line Dave and Gordy can say is one entry in `audio/announcer/manifest.json` (`id`, `speaker`, `category`, `text`), with its clip beside it as `<id>.mp3`. `src/audio/announcer.gd` decides which are said and when; `match.gd` only tells it what happened.
+
+Lines whose ids differ only by a number on the end (`goal_tie_1`, `goal_tie_2`) are **takes** of one call. The booth goes through the takes of a call in a shuffled order before any is heard again, so adding variety is just adding a take to the manifest and rendering it. A new *call* also needs its name in `STEMS` and code in `announcer.gd` that picks it. The announcer suite fails if a line belongs to no call or a call has no line. The score read-outs (`score_3to1`, `score_tied2`) are looked up by name.
+
+- **Goals** (`call_goal`). Dave calls the biggest thing about the goal: an overtime winner, a goal in the last 30 seconds, a comeback from two or more down, then the kind of shot (one-timer, walk-in, loose puck, from distance, a hard one, an arcade double or cannon), then what it does to the score (first goal, tying, go-ahead, an answer within `QUICK_GOAL_S`, three straight, one back, a rout). A short tag or the score may follow, and Gordy often replies.
+- **Between goals** (`call_play`, reached through `Match._booth`). `PLAY` lists each kind with how long before it can be called again, how often it is called at all, and Gordy's follow-up. Shots and completed passes are only counted, and four in a row from one club become "pressure" and "passing". These are only said when the booth has been quiet for `PLAY_GAP_S`, never in the last `PLAY_LAST_S` seconds of regulation, and after a beat (`PLAY_DELAY_S`), so a puck that goes in off the post is called as a goal and not as a near miss.
+- **Quiet stretches** (`tick_play`, every frame of live play). After 18 to 34 seconds with nothing said: something about the pond, the rules, the score, a question from Dave with Gordy's answer (`banter_q_N` and `banter_a_N` go together), or a remark on a long spell without a goal. None of these is heard twice in a game, and none starts just before the halfway or final-minute call. Those two calls (`Match._clock_calls`) wait up to six seconds of play for a booth that is in the middle of something else.
+- **Online.** The host's booth makes the picks, and passes each one on (`NetSession.Fx.BOOTH`) with what it was told, so every machine makes the same call with its own choice of take. A machine on an older build ignores the event and calls goals from the score alone, as before.
+
+To add lines: edit the manifest, run `python3 tools/generate_announcer.py --dry-run` to see what is missing, then the same with `--api-key-file <file>` to render only those (it never re-renders a clip that exists unless told to with `--force`), then `godot --headless --path . --import` and the announcer suite. Changing the text of a line that is already rendered needs `--only <id> --force`. The script masters every clip to the same loudness and lifts short lines that would otherwise come out quiet (`SPEECH_LEVEL_DB`). Nobody hears a clip before it ships unless you play it, so listen to new ones, or at least run them through a speech-to-text model and compare with the manifest. Keep a line under 120 characters so its caption fits, and write it so that it is true whichever club it is about: the booth never names a club in a goal call.
+
 ## Project layout
 
 ```
@@ -200,7 +213,7 @@ art/models/      skater.glb and spectator.glb (what the game loads)
 audio/           outdoor CC0 hockey Foley WAVs (CREDITS.md), royalty-free Clubhouse
                  music tracks in audio/music/, stadium organ fanfares, arena horn,
                  and studio broadcast cues from build_cues.swift
-audio/announcer/ manifest.json (every line the announcers can say) and the rendered clips
+audio/announcer/ manifest.json (every line the announcers can say; see The broadcast booth) and the rendered clips
 ```
 
 The rink, goals, spectators and everything on the banks of the six ponds are built in Godot. Outdoor hockey Foley, ice, wood-box, snowbank, skate, wind, crowd and arena horn effects are curated CC0 recordings, the Clubhouse soundtrack is CC BY 4.0 (Kevin MacLeod), and the stadium organ fanfares are CC BY 3.0 (`jobro`), all documented in `audio/CREDITS.md`; short musical broadcast/UI cues come from `audio/build_cues.swift`. The loop settings live in the WAV import files, and Settings volume sliders (`ON-ICE SFX`, `LAKE AMBIENCE`, `CLUBHOUSE MUSIC`, `ANNOUNCERS`) and gamepad layout save alongside locker settings.

@@ -362,8 +362,15 @@ func host() -> void:
 	game.away.score = 0
 	game.puck.place(Vector3(4.0, 0.0, 0.0))
 	await seconds(0.3)
+	# Nobody shot it: a goal the booth can only call properly if it is told how
+	# it went in, which the score alone does not say.
+	game._shot_speed = 0.0
+	game.announcer._last_cat_ms.clear()
 	game._on_goal(game.home.target_goal)
 	check(game.home.score == 1 and game.phase == game.Phase.GOAL, "a goal")
+	var booth_said: Array = game.announcer.last_sequence()
+	var host_call := BroadcastAnnouncer.stem_of(booth_said[0]) if not booth_said.is_empty() else ""
+	check(host_call.begins_with("goal_") and host_call != "goal_opening", "the host's booth calls it for how it went in (%s)" % host_call)
 	check(await until(func() -> bool: return game.phase == game.Phase.REPLAY, 4.0), "the replay runs on the host")
 	var began := Time.get_ticks_msec()
 	check(await until(func() -> bool: return game.phase == game.Phase.DROP, 3.0) and Time.get_ticks_msec() - began < 2600, "a friend skips the replay for everybody")
@@ -411,6 +418,8 @@ func host() -> void:
 	check(float(seen.get("worst_step", 9.0)) < 0.5 and seen.get("jumps") == 0.0, "friend: nobody jumped about (worst step %s m)" % seen.get("worst_step"))
 	check(seen.get("score") == 1.0 and seen.get("banner") == true and seen.get("replay") == true, "friend: saw the goal, the banner and the replay")
 	check(seen.get("one_min") == true and seen.get("halfway") == false, "friend: heard the last-minute call from their own booth, and no halfway call")
+	check(host_call in (seen.get("goal_calls", []) as Array) and float(seen.get("booth_s", 0.0)) > 5.0,
+		"friend: their booth followed the game and called the goal as the host's did (%s)" % [seen.get("goal_calls")])
 	check(seen.get("bursts") == true and seen.get("heat") == true, "friend: saw the fireworks and the heat meters")
 	check(seen.get("paused") == true, "friend: was told the host paused")
 	check(seen.get("held_done") == true and float(seen.get("held_moved", 9.0)) < 0.02, "friend: and could not skate off while it was (%s m)" % seen.get("held_moved"))
@@ -561,7 +570,7 @@ func guest() -> void:
 
 	# Watch the rest of the game go by.
 	var seen := {"banner": false, "replay": false, "paused": false, "bursts": false, "heat": false, "lobby_again": false,
-		"most": 0, "dressed": false}
+		"most": 0, "dressed": false, "goal_calls": [], "booth_s": 0.0}
 	var asked := false
 	var replay_at := 0
 	var held_from := Vector3.INF
@@ -574,6 +583,11 @@ func guest() -> void:
 				for s in Skater.all:
 					seen.dressed = seen.dressed or (is_instance_valid(s) and s.number == 77)
 			seen.banner = seen.banner or game.hud._banner.text == "GOAL!"
+			var booth: Array = game.announcer.last_sequence()
+			if not booth.is_empty() and str(booth[0]).begins_with("goal_") \
+					and BroadcastAnnouncer.stem_of(booth[0]) not in seen.goal_calls:
+				seen.goal_calls.append(BroadcastAnnouncer.stem_of(booth[0]))
+			seen.booth_s = maxf(seen.booth_s, game.announcer._play_s)
 			seen.paused = seen.paused or game.hud._banner.text == "PAUSED"
 			# Lean on the stick while the host has the game stopped.
 			var mine: Skater = game.human
